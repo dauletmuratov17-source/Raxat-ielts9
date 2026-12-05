@@ -1,0 +1,35 @@
+# Render "Blueprint": creates the website and its PostgreSQL database in one go.
+databases:
+  - name: ielts-db
+    plan: 0.1c-256mb
+    databaseName: ielts
+    user: ielts
+
+services:
+  - type: web
+    name: ielts-writing
+    runtime: python
+    plan: 0.5c-512mb
+    buildCommand: ./build.sh
+    startCommand: gunicorn ieltssite.wsgi:application --timeout 120 --workers 2 --threads 4
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ielts-db
+          property: connectionString
+      - key: ALLOWED_HOSTS
+        value: localhost
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: MEDIA_ROOT
+        value: /var/data/media
+    disk:
+      name: uploads
+      mountPath: /var/data
+      sizeGB: 1
