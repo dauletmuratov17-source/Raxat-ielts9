@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Create your account{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h2>Create your student account</h2>
+  <form method="post" class="form">{% csrf_token %}
+    {{ form.as_p }}
+    <button>Create account</button>
+  </form>
+  <p class="mute" style="margin-top:20px">Already have an account? <a href="{% url 'login' %}">Log in</a>.</p>
+</div>
+{% endblock %}

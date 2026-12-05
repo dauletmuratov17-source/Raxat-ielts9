@@ -1,0 +1,45 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}IELTS Writing{% endblock %} · IELTS Writing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'core/site.css' %}">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+{% block head %}{% endblock %}
+</head>
+<body>
+<header><div class="band top" style="padding-bottom:0">
+  <div>
+    <h1 style="font-size:clamp(26px,3.4vw,36px)"><a class="brand" href="{% url 'home' %}">IELTS Writing</a></h1>
+    {% if user.is_authenticated %}
+    <div class="who" style="margin-bottom:10px">
+      <span>{{ user.display_name }} · {% if user.is_teacher %}Teacher{% else %}Student{% endif %}</span>
+      <a href="{% url 'password_change' %}">Password</a>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="ghost">Log out</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% if user.is_authenticated %}
+  {% with u=request.resolver_match.url_name %}<nav>
+    {% if user.is_teacher %}
+      <a href="{% url 'teacher_dashboard' %}" class="{% if u == 'teacher_dashboard' or u == 'teacher_group' or u == 'teacher_student' %}on{% endif %}">Overview</a>
+      <a href="{% url 'task_list' %}" class="{% if u == 'task_list' or u == 'task_new' or u == 'task_edit' %}on{% endif %}">Homework</a>
+      <a href="{% url 'submission_list' %}" class="{% if u == 'submission_list' or u == 'submission_detail' %}on{% endif %}">Submissions</a>
+      <a href="{% url 'admin:index' %}">Admin</a>
+    {% else %}
+      <a href="{% url 'student_dashboard' %}" class="{% if u == 'student_dashboard' %}on{% endif %}">My homework</a>
+    {% endif %}
+  </nav>{% endwith %}
+  {% endif %}
+</div></header>
+<main class="band">
+  {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{% static 'core/chart.js' %}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

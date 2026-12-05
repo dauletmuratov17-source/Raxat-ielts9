@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Submissions{% endblock %}
+{% block content %}
+<h2>Submissions</h2>
+<form method="get" class="filters">
+  <div><label>Group</label><select name="group" onchange="this.form.submit()"><option value="">All groups</option>{% for g in groups %}<option value="{{ g.pk }}" {% if f.group == g.pk|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
+  <div><label>Task</label><select name="task" onchange="this.form.submit()"><option value="">All tasks</option>{% for t in tasks %}<option value="{{ t.pk }}" {% if f.task == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.short_label }} {{ t.title|truncatechars:30 }}</option>{% endfor %}</select></div>
+  <div><label>Status</label><select name="status" onchange="this.form.submit()"><option value="">Any</option>{% for v, n in statuses %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+  <noscript><button>Filter</button></noscript>
+</form>
+{% if subs %}
+<div class="scroll"><table class="stack">
+  <thead><tr><th>Student</th><th>Task</th><th>Sent</th><th>Words</th><th>Status</th><th class="num">Band</th></tr></thead>
+  <tbody>{% for s in subs %}
+    <tr>
+      <td><a href="{% url 'teacher_student' s.student.pk %}">{{ s.student.display_name }}</a></td>
+      <td><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title|truncatechars:30 }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}</td>
+      <td class="small">{{ s.submitted_at|date:"d M H:i" }}</td>
+      <td>{{ s.word_count }}</td>
+      <td class="small">{% if s.status == 'failed' %}<span class="tag wait">Needs you</span>{% else %}{{ s.get_status_display }}{% endif %}{% if s.is_overridden %} · checked{% endif %}</td>
+      <td class="num">{% if s.overall is not None %}<span class="cell" style="{{ s.overall|shade }}">{{ s.overall|band }}</span>{% else %}–{% endif %}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<div class="empty">No submissions match.</div>{% endif %}
+{% endblock %}

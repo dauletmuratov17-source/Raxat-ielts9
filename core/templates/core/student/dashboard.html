@@ -1,0 +1,79 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}My homework{% endblock %}
+{% block content %}
+<h2>Hello, {{ user.first_name|default:user.username }}</h2>
+
+<div class="stats">
+  <div class="stat"><b>{{ done }}/{{ task_rows|length }}</b>homework done</div>
+  <div class="stat"><b>{{ latest_band|band }}</b>latest band</div>
+  <div class="stat"><b class="{% if change > 0 %}up{% elif change < 0 %}down{% endif %}">{{ change|signed }}</b>change since first piece</div>
+  <div class="stat"><b>{{ user.target_band|band }}</b>target band</div>
+</div>
+
+{% if not groups %}
+<div class="card">
+  <h3>Join your group</h3>
+  <p class="mute">Enter the code your teacher gave you to see your homework.</p>
+  <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:420px">{% csrf_token %}
+    <div style="flex:1">{{ join_form.join_code.errors }}<label for="id_join_code">Group code</label>{{ join_form.join_code }}</div>
+    <button>Join</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="split">
+<section>
+  <h2>Homework</h2>
+  {% if task_rows %}
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Status</th><th class="num">Band</th></tr></thead>
+    <tbody>
+    {% for r in task_rows %}
+      <tr>
+        <td><span class="tag">{{ r.task.short_label }}</span></td>
+        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a></td>
+        <td class="small">{{ r.task.due_date|date:"d M"|default:"–" }}</td>
+        <td class="small">
+          {% if not r.first %}<span class="tag wait">To do</span>
+          {% elif r.latest.status == 'pending' %}Being marked…
+          {% elif r.latest.status == 'failed' %}With your teacher
+          {% else %}Marked{% if r.count > 1 %} · rewrite sent{% endif %}{% endif %}
+        </td>
+        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{% url 'submission_detail' r.first.pk %}"><span class="cell" style="{{ r.first.overall|shade }}">{{ r.first.overall|band }}</span></a>{% else %}–{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+    <div class="empty">No homework yet. {% if groups %}Your teacher hasn't posted any tasks for your group.{% else %}Join your group first.{% endif %}</div>
+  {% endif %}
+
+  <h2 style="margin-top:32px">My progress</h2>
+  <p class="mute small">Overall band and the four criteria for each first draft.</p>
+  {{ points|json_script:"pts" }}
+  <div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"></div>
+  <div class="legend"></div>
+</section>
+
+<aside>
+  <h3>My most common errors</h3>
+  {% include "core/_errors.html" %}
+
+  <h3 style="margin-top:28px">Recent submissions</h3>
+  {% for s in recent %}
+    <p style="margin:6px 0"><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}<br>
+    <span class="small mute">{{ s.submitted_at|date:"d M, H:i" }} · {{ s.get_status_display }}{% if s.overall is not None %} · band {{ s.overall|band }}{% endif %}</span></p>
+  {% empty %}<p class="mute small">Nothing yet.</p>{% endfor %}
+
+  {% if groups %}
+  <h3 style="margin-top:28px">My groups</h3>
+  <p>{% for g in groups %}<span class="chip">{{ g.name }}</span>{% endfor %}</p>
+  <details><summary class="small">Join another group</summary>
+    <form method="post" class="form" style="display:flex;gap:10px;align-items:end">{% csrf_token %}
+      <div style="flex:1">{{ join_form.join_code.errors }}{{ join_form.join_code }}</div><button>Join</button>
+    </form>
+  </details>
+  {% endif %}
+</aside>
+</div>
+{% endblock %}

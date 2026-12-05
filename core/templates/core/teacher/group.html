@@ -1,0 +1,53 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}{{ group.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'teacher_dashboard' %}">← Overview</a></p>
+<h2>{{ group.name }}</h2>
+<div class="card">
+  <p style="margin:0 0 8px">Students join this group with the code <span class="code">{{ group.join_code }}</span></p>
+  <p class="small mute" style="margin:0">Or send them this sign-up link, which fills in the code: <a href="{{ join_url }}">{{ join_url }}</a></p>
+</div>
+
+<h2 style="margin-top:28px">Register</h2>
+<p class="mute small">Overall band for each homework (first drafts). A small green number shows how much a rewrite changed the band. Click a student for their progress.</p>
+{% if not tasks %}<div class="empty">No homework is assigned to this group yet. <a href="{% url 'task_new' %}">Post a task</a> and tick this group.</div>
+{% elif not rows %}<div class="empty">No students have joined yet. Give them the code above.</div>
+{% else %}
+<div class="scroll"><table class="reg">
+  <thead><tr><th>Student</th>{% for t in tasks %}<th class="c">{{ t.short_label }}</th>{% endfor %}<th class="c sep">Level</th><th class="num">Change</th><th class="num">Target</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="r">
+      <td><a href="{% url 'teacher_student' r.student.pk %}"><b>{{ r.student.display_name }}</b></a></td>
+      {% for c in r.cells %}<td class="c">{% if c.sub %}<a href="{% url 'submission_detail' c.sub.pk %}" style="text-decoration:none">{% if c.band is not None %}<span class="cell" style="{{ c.style }}">{{ c.band|band }}</span>{% else %}<span class="cell" title="Being marked or waiting for you">…</span>{% endif %}</a>{% if c.delta is not None %}<span class="rw" title="Rewrite">{{ c.delta|signed }}</span>{% endif %}{% else %}<span class="cell e">·</span>{% endif %}</td>{% endfor %}
+      <td class="c sep">{{ r.level|default:"–" }}</td>
+      <td class="num {% if r.change > 0 %}up{% elif r.change < 0 %}down{% endif %}">{{ r.change|signed }}</td>
+      <td class="num">{{ r.student.target_band|band }}</td>
+      <td><form method="post" class="inline" onsubmit="return confirm('Remove {{ r.student.display_name|escapejs }} from this group? Their work is kept.')">{% csrf_token %}<button class="ghost small" name="remove" value="{{ r.student.pk }}" style="min-height:32px;padding:2px 8px">Remove</button></form></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+<h2 style="margin-top:34px">Group progress</h2>
+<div class="split">
+  <section>
+    <h3>Average overall band by homework</h3>
+    {{ task_avgs|json_script:"gpts" }}
+    <div class="fig" data-chart="gpts" data-series="overall"></div>
+  </section>
+  <aside>
+    <h3>Average band by criterion, weakest first</h3>
+    {% if crit %}{% for e in crit %}<div class="bar b"><span>{{ e.name }}</span><div><i style="width:{{ e.pct }}%"></i></div><b>{{ e.count }}</b></div>{% endfor %}{% else %}<p class="mute small">Nothing yet.</p>{% endif %}
+    <h3 style="margin-top:22px">Most common errors</h3>
+    {% include "core/_errors.html" %}
+  </aside>
+</div>
+
+<details style="margin-top:30px"><summary>Rename group</summary>
+  <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:460px">{% csrf_token %}
+    <div style="flex:1">{{ rename_form.name }}</div><button name="rename" value="1">Save</button>
+  </form>
+</details>
+{% endblock %}

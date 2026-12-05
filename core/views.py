@@ -1,0 +1,400 @@
+import re
+from collections import Counter
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import ai
+from .forms import (GroupForm, JoinGroupForm, OverrideForm, StudentSignupForm,
+                    SubmissionForm, TaskForm)
+from .models import CRIT_KEYS, ClassGroup, Submission, Task, User
+
+
+# ---------------------------------------------------------------- helpers
+
+def teacher_required(view):
+    @wraps(view)
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_teacher:
+            return redirect("student_dashboard")
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def count_words(text):
+    return len(re.findall(r"[A-Za-z0-9'’-]+", text))
+
+
+def teacher_groups(user):
+    return ClassGroup.objects.all() if user.is_superuser else ClassGroup.objects.filter(teacher=user)
+
+
+def teacher_tasks(user):
+    if user.is_superuser:
+        return Task.objects.all()
+    return Task.objects.filter(Q(groups__teacher=user) | Q(groups__isnull=True)).distinct()
+
+
+def teacher_submissions(user):
+    qs = Submission.objects.select_related("task", "student")
+    if user.is_superuser:
+        return qs
+    return qs.filter(student__class_groups__teacher=user).distinct()
+
+
+def student_tasks(user):
+    return Task.objects.filter(is_published=True, groups__students=user).distinct()
+
+
+def progress_points(subs):
+    """Chart data: one point per marked first draft, oldest first."""
+    pts = []
+    for s in sorted(subs, key=lambda s: s.submitted_at):
+        if s.is_rewrite or s.overall is None:
+            continue
+        pts.append({
+            "label": s.task.short_label,
+            "date": timezone.localtime(s.submitted_at).strftime("%d %b"),
+            "overall": s.overall,
+            **{k: float(s.band(k)) for k in CRIT_KEYS},
+        })
+    return pts
+
+
+def error_counts(subs, limit=8):
+    c = Counter()
+    for s in subs:
+        for e in (s.feedback.get("grammar") or []) + (s.feedback.get("vocab") or []):
+            c[e.get("type") or "Other"] += 1
+    rows = c.most_common(limit)
+    top = rows[0][1] if rows else 1
+    return [{"name": n, "count": v, "pct": max(4, round(v / top * 100))} for n, v in rows]
+
+
+def build_register(students, tasks, subs):
+    """Rows of students x tasks with the latest first-draft band and rewrite change."""
+    first, rewrite = {}, {}
+    for s in sorted(subs, key=lambda s: s.submitted_at):
+        bucket = rewrite if s.is_rewrite else first
+        bucket[(s.student_id, s.task_id)] = s
+    rows = []
+    for st in students:
+        cells, overalls = [], []
+        for t in tasks:
+            s = first.get((st.id, t.id))
+            r = rewrite.get((st.id, t.id))
+            band = s.overall if s else None
+            if band is not None:
+                overalls.append(band)
+            delta = (r.overall - band) if (r and band is not None and r.overall is not None) else None
+            cells.append({"sub": s, "band": band, "delta": delta, "pending": bool(s and s.status != Submission.MARKED)})
+        latest = [s for s in subs if s.student_id == st.id and not s.is_rewrite and s.cefr]
+        latest.sort(key=lambda s: s.submitted_at)
+        rows.append({
+            "student": st,
+            "cells": cells,
+            "change": overalls[-1] - overalls[0] if len(overalls) > 1 else None,
+            "level": latest[-1].cefr if latest else "",
+        })
+    return rows
+
+
+def band_style(band):
+    """Shade a register cell from pale (band 4) to deep blue (band 9), like the old markbook."""
+    if band is None:
+        return ""
+    t = max(0.0, min(1.0, (float(band) - 4) / 5))
+    return f"background:color-mix(in srgb,var(--blue) {round(12 + t * 78)}%,var(--bg));color:{'#fff' if t > .5 else 'var(--ink)'}"
+
+
+# ---------------------------------------------------------------- shared
+
+@login_required
+def home(request):
+    return redirect("teacher_dashboard" if request.user.is_teacher else "student_dashboard")
+
+
+def signup(request):
+    if request.user.is_authenticated:
+        return redirect("home")
+    form = StudentSignupForm(request.POST or None, initial={"join_code": request.GET.get("code", "")})
+    if request.method == "POST" and form.is_valid():
+        user = form.save(commit=False)
+        user.role = User.STUDENT
+        user.save()
+        code = form.cleaned_data.get("join_code")
+        if code:
+            ClassGroup.objects.get(join_code=code).students.add(user)
+        login(request, user)
+        messages.success(request, "Welcome! Your account is ready.")
+        return redirect("student_dashboard")
+    return render(request, "registration/signup.html", {"form": form})
+
+
+@login_required
+def submission_detail(request, pk):
+    sub = get_object_or_404(Submission.objects.select_related("task", "student"), pk=pk)
+    user = request.user
+    if user.is_teacher:
+        if not user.is_superuser and not sub.student.class_groups.filter(teacher=user).exists():
+            raise PermissionDenied
+    elif sub.student_id != user.id:
+        raise PermissionDenied
+
+    form = None
+    if user.is_teacher:
+        form = OverrideForm(request.POST or None, instance=sub)
+        if request.method == "POST" and form.is_valid():
+            s = form.save(commit=False)
+            s.reviewed_at = timezone.now()
+            if s.status == Submission.FAILED and all(s.band(k) is not None for k in CRIT_KEYS):
+                s.status = Submission.MARKED
+            s.save()
+            messages.success(request, "Saved. The student now sees your marks.")
+            return redirect(sub)
+
+    others = Submission.objects.filter(task=sub.task, student=sub.student).exclude(pk=sub.pk)
+    return render(request, "core/submission_detail.html", {
+        "sub": sub, "form": form, "others": others, "fb": sub.feedback or {},
+    })
+
+
+@login_required
+def submission_status(request, pk):
+    sub = get_object_or_404(Submission, pk=pk)
+    if not (request.user.is_teacher or sub.student_id == request.user.id):
+        raise PermissionDenied
+    return JsonResponse({"status": sub.status})
+
+
+# ---------------------------------------------------------------- student
+
+@login_required
+def student_dashboard(request):
+    user = request.user
+    if user.is_teacher:
+        return redirect("teacher_dashboard")
+    join_form = JoinGroupForm(request.POST or None)
+    if request.method == "POST" and join_form.is_valid():
+        join_form.group.students.add(user)
+        messages.success(request, f"You joined {join_form.group.name}.")
+        return redirect("student_dashboard")
+
+    tasks = list(student_tasks(user))
+    subs = list(user.submissions.select_related("task"))
+    by_task = {}
+    for s in sorted(subs, key=lambda s: s.submitted_at):
+        by_task.setdefault(s.task_id, []).append(s)
+    task_rows = []
+    for t in tasks:
+        mine = by_task.get(t.id, [])
+        first = next((s for s in mine if not s.is_rewrite), None)
+        task_rows.append({"task": t, "first": first, "count": len(mine), "latest": mine[-1] if mine else None})
+
+    marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
+    points = progress_points(marked)
+    firsts = [p["overall"] for p in points]
+    return render(request, "core/student/dashboard.html", {
+        "join_form": join_form,
+        "groups": user.class_groups.all(),
+        "task_rows": task_rows,
+        "points": points,
+        "latest_band": firsts[-1] if firsts else None,
+        "change": firsts[-1] - firsts[0] if len(firsts) > 1 else None,
+        "done": sum(1 for r in task_rows if r["first"]),
+        "errors": error_counts([s for s in marked if not s.is_rewrite]),
+        "recent": subs[:5],
+    })
+
+
+@login_required
+def task_detail(request, pk):
+    user = request.user
+    if user.is_teacher:
+        task = get_object_or_404(Task, pk=pk)
+    else:
+        task = get_object_or_404(student_tasks(user), pk=pk)
+    mine = Submission.objects.filter(task=task, student=user).order_by("submitted_at") if not user.is_teacher else []
+    has_first = any(not s.is_rewrite for s in mine)
+
+    form = SubmissionForm(request.POST or None)
+    if request.method == "POST" and not user.is_teacher and form.is_valid():
+        essay = form.cleaned_data["essay"].strip()
+        sub = Submission.objects.create(
+            task=task, student=user, essay=essay,
+            word_count=count_words(essay), is_rewrite=has_first,
+        )
+        ai.mark_in_background(sub.pk)
+        return redirect(sub)
+
+    return render(request, "core/student/task_detail.html", {
+        "task": task, "form": form, "mine": mine, "has_first": has_first,
+        "targets": [l.strip() for l in task.target_language.splitlines() if l.strip()],
+    })
+
+
+# ---------------------------------------------------------------- teacher
+
+@teacher_required
+def teacher_dashboard(request):
+    user = request.user
+    group_form = GroupForm(request.POST or None)
+    if request.method == "POST" and group_form.is_valid():
+        g = group_form.save(commit=False)
+        g.teacher = user
+        g.save()
+        messages.success(request, f"Group created. Students join with code {g.join_code}.")
+        return redirect(g)
+
+    groups = teacher_groups(user).prefetch_related("students")
+    subs = list(teacher_submissions(user))
+    students = User.objects.filter(class_groups__in=groups).distinct()
+    marked_firsts = [s for s in subs if not s.is_rewrite and s.overall is not None]
+    latest = {}
+    for s in sorted(marked_firsts, key=lambda s: s.submitted_at):
+        latest[s.student_id] = s.overall
+    art = [s.article_use for s in subs if s.article_use is not None]
+    return render(request, "core/teacher/dashboard.html", {
+        "group_form": group_form,
+        "groups": groups,
+        "n_students": students.count(),
+        "n_subs": len(subs),
+        "class_avg": round(sum(latest.values()) / len(latest), 1) if latest else None,
+        "art_avg": round(sum(art) / len(art), 1) if art else None,
+        "n_tasks": teacher_tasks(user).count(),
+        "to_review": [s for s in subs if s.status == Submission.FAILED][:10],
+        "recent": subs[:12],
+        "errors": error_counts(marked_firsts),
+    })
+
+
+@teacher_required
+def teacher_group(request, pk):
+    group = get_object_or_404(teacher_groups(request.user), pk=pk)
+    if request.method == "POST":
+        if "rename" in request.POST:
+            form = GroupForm(request.POST, instance=group)
+            if form.is_valid():
+                form.save()
+                messages.success(request, "Group renamed.")
+        elif "remove" in request.POST:
+            group.students.remove(request.POST.get("remove"))
+            messages.success(request, "Student removed from the group.")
+        return redirect(group)
+
+    students = list(group.students.order_by("first_name", "last_name", "username"))
+    tasks = list(group.tasks.all())
+    subs = list(Submission.objects.filter(student__in=students, task__in=tasks).select_related("task"))
+    rows = build_register(students, tasks, subs)
+    for r in rows:
+        for c in r["cells"]:
+            c["style"] = band_style(c["band"])
+
+    # Group average per task (first drafts)
+    task_avgs = []
+    for t in tasks:
+        vals = [s.overall for s in subs if s.task_id == t.id and not s.is_rewrite and s.overall is not None]
+        if vals:
+            task_avgs.append({"label": t.short_label, "overall": round(sum(vals) / len(vals), 2), "n": len(vals)})
+    crit = []
+    firsts = [s for s in subs if not s.is_rewrite and s.overall is not None]
+    names = {"ta": "TA / TR", "cc": "Coherence", "lr": "Vocabulary", "gra": "Grammar"}
+    for k in CRIT_KEYS:
+        vals = [float(s.band(k)) for s in firsts]
+        if vals:
+            avg = sum(vals) / len(vals)
+            crit.append({"name": names[k], "count": f"{avg:.1f}", "pct": round(avg / 9 * 100), "v": avg})
+    crit.sort(key=lambda c: c["v"])
+    join_url = request.build_absolute_uri(f"/signup/?code={group.join_code}")
+    return render(request, "core/teacher/group.html", {
+        "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
+        "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
+        "rename_form": GroupForm(instance=group),
+    })
+
+
+@teacher_required
+def teacher_student(request, pk):
+    student = get_object_or_404(User, pk=pk)
+    if not request.user.is_superuser and not student.class_groups.filter(teacher=request.user).exists():
+        raise PermissionDenied
+    if request.method == "POST":
+        tb = request.POST.get("target_band") or None
+        student.target_band = tb
+        student.save(update_fields=["target_band"])
+        messages.success(request, "Target band saved.")
+        return redirect("teacher_student", pk=pk)
+    subs = list(student.submissions.select_related("task"))
+    marked = [s for s in subs if s.overall is not None]
+    return render(request, "core/teacher/student.html", {
+        "student": student, "subs": subs, "points": progress_points(marked),
+        "errors": error_counts([s for s in marked if not s.is_rewrite]),
+        "groups": student.class_groups.all(),
+        "target_choices": [f"{b / 2:.1f}" for b in range(18, 7, -1)],
+    })
+
+
+@teacher_required
+def task_list(request):
+    tasks = teacher_tasks(request.user).prefetch_related("groups")
+    return render(request, "core/teacher/task_list.html", {"tasks": tasks})
+
+
+@teacher_required
+def task_edit(request, pk=None):
+    task = get_object_or_404(teacher_tasks(request.user), pk=pk) if pk else None
+    form = TaskForm(request.POST or None, request.FILES or None, instance=task, teacher=request.user)
+    if request.method == "POST" and form.is_valid():
+        task = form.save()
+        messages.success(request, "Task saved.")
+        return redirect("task_list")
+    return render(request, "core/teacher/task_form.html", {"form": form, "task": task})
+
+
+@teacher_required
+@require_POST
+def task_delete(request, pk):
+    task = get_object_or_404(teacher_tasks(request.user), pk=pk)
+    task.delete()
+    messages.success(request, "Task deleted.")
+    return redirect("task_list")
+
+
+@teacher_required
+def submission_list(request):
+    qs = teacher_submissions(request.user)
+    groups = teacher_groups(request.user)
+    tasks = teacher_tasks(request.user)
+    g, t, st = request.GET.get("group"), request.GET.get("task"), request.GET.get("status")
+    if g:
+        qs = qs.filter(student__class_groups__id=g)
+    if t:
+        qs = qs.filter(task_id=t)
+    if st:
+        qs = qs.filter(status=st)
+    return render(request, "core/teacher/submission_list.html", {
+        "subs": qs[:300], "groups": groups, "tasks": tasks,
+        "f": {"group": g or "", "task": t or "", "status": st or ""},
+        "statuses": Submission.STATUS_CHOICES,
+    })
+
+
+@teacher_required
+@require_POST
+def remark(request, pk):
+    sub = get_object_or_404(teacher_submissions(request.user), pk=pk)
+    sub.status = Submission.PENDING
+    sub.error = ""
+    sub.save(update_fields=["status", "error"])
+    ai.mark_in_background(sub.pk)
+    messages.info(request, "Sent to the AI again. This usually takes under a minute.")
+    return redirect(sub)

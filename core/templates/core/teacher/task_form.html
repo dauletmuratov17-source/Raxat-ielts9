@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block title %}{% if task %}Edit task{% else %}New task{% endif %}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'task_list' %}">← Homework</a></p>
+<h2>{% if task %}Edit {{ task.short_label }}{% else %}Post a new homework task{% endif %}</h2>
+<form method="post" enctype="multipart/form-data" class="form" style="max-width:780px">{% csrf_token %}
+  {{ form.as_p }}
+  <button>Save task</button>
+</form>
+{% if task %}
+<form method="post" action="{% url 'task_delete' task.pk %}" style="margin-top:30px" onsubmit="return confirm('Delete this task and all its submissions? This cannot be undone.')">{% csrf_token %}
+  <button class="red">Delete task</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="stats">
+  <div class="stat"><b>{{ n_students }}</b>students</div>
+  <div class="stat"><b>{{ n_subs }}</b>pieces submitted</div>
+  <div class="stat"><b>{{ class_avg|band }}</b>class average, latest band</div>
+  <div class="stat"><b>{{ art_avg|default:"–" }}</b>average article use (of 10)</div>
+  <div class="stat"><b>{{ n_tasks }}</b>homework tasks</div>
+</div>
+
+<div class="split">
+<section>
+  <h2>Groups</h2>
+  {% if groups %}
+  <table>
+    <thead><tr><th>Group</th><th>Join code</th><th class="num">Students</th></tr></thead>
+    <tbody>{% for g in groups %}
+      <tr><td><a href="{% url 'teacher_group' g.pk %}"><b>{{ g.name }}</b></a></td><td><code>{{ g.join_code }}</code></td><td class="num">{{ g.students.all|length }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<div class="empty">No groups yet. Create your first group below, then give students its code.</div>{% endif %}
+
+  <h3 style="margin-top:22px">Create a group</h3>
+  <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:460px">{% csrf_token %}
+    <div style="flex:1">{{ group_form.name.errors }}<label for="id_name">Group name</label>{{ group_form.name }}</div>
+    <button>Create</button>
+  </form>
+
+  <h2 style="margin-top:34px">Latest submissions</h2>
+  {% if recent %}
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Student</th><th>Task</th><th>Sent</th><th>Status</th><th class="num">Band</th></tr></thead>
+    <tbody>{% for s in recent %}
+      <tr>
+        <td><a href="{% url 'teacher_student' s.student.pk %}">{{ s.student.display_name }}</a></td>
+        <td><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title|truncatechars:28 }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}</td>
+        <td class="small">{{ s.submitted_at|date:"d M H:i" }}</td>
+        <td class="small">{% if s.status == 'failed' %}<span class="tag wait">Needs you</span>{% else %}{{ s.get_status_display }}{% endif %}{% if s.is_overridden %} · checked{% endif %}</td>
+        <td class="num">{% if s.overall is not None %}<span class="cell" style="{{ s.overall|shade }}">{{ s.overall|band }}</span>{% else %}–{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="small"><a href="{% url 'submission_list' %}">See all submissions →</a></p>
+  {% else %}<div class="empty">Nothing submitted yet.</div>{% endif %}
+</section>
+
+<aside>
+  {% if to_review %}
+  <div class="card">
+    <h3>Needs your marking</h3>
+    <p class="small mute">The AI couldn't mark these. Open each to mark it yourself or try the AI again.</p>
+    {% for s in to_review %}<p style="margin:4px 0"><a href="{% url 'submission_detail' s.pk %}">{{ s.student.display_name }} · {{ s.task.short_label }}</a></p>{% endfor %}
+  </div>
+  {% endif %}
+  <h3>Class weak spots: most common errors</h3>
+  {% include "core/_errors.html" %}
+  <p style="margin-top:24px"><a class="btn" href="{% url 'task_new' %}">Post a new homework task</a></p>
+</aside>
+</div>
+{% endblock %}

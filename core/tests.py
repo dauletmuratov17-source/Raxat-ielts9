@@ -1,0 +1,113 @@
+"""Run with:  python manage.py test"""
+from decimal import Decimal
+from unittest import mock
+
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from . import ai
+from .models import ClassGroup, Submission, Task, User, ielts_round
+
+FAKE = {
+    "task_achievement_or_response": {"band": 6.5, "comment": "Clear position."},
+    "coherence_and_cohesion": {"band": 6, "comment": "Good paragraphs."},
+    "lexical_resource": {"band": 6.4, "comment": "Some range."},
+    "grammatical_range_and_accuracy": {"band": 5.5, "comment": "Many article errors."},
+    "grammar_errors": [{"original": "a informations", "correction": "information", "reason": "uncountable", "type": "Plurals and countability"}],
+    "vocabulary_errors": [{"original": "make a research", "correction": "do research", "reason": "collocation", "type": "Collocation"}],
+    "upgrades": [{"plain": "big", "better": "substantial"}],
+    "article": {"used": ["urban sprawl"], "missed": ["infrastructure"], "ideas": "Adapted well.", "score": 6},
+    "cefr": "B2",
+    "summary": "Good structure; work on articles.",
+    "next_steps": ["Review uncountable nouns."],
+}
+
+
+def sync_mark(pk):
+    ai.mark_submission(pk)
+
+
+@override_settings(ANTHROPIC_API_KEY="test-key")
+class FlowTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user("rakhat", password="pass12345!", role=User.TEACHER)
+        self.group = ClassGroup.objects.create(name="Evening B2", teacher=self.teacher)
+        self.task = Task.objects.create(task_type=2, number=1, title="Cities", question="Discuss...", article="Urban sprawl and infrastructure...")
+        self.task.groups.add(self.group)
+
+    def test_rounding(self):
+        self.assertEqual(ielts_round(6.125), 6.0)
+        self.assertEqual(ielts_round(6.25), 6.5)
+        self.assertEqual(ielts_round(6.75), 7.0)
+
+    @mock.patch("core.ai.mark_in_background", side_effect=sync_mark)
+    @mock.patch("core.ai._call_claude", return_value=FAKE)
+    def test_full_flow(self, _claude, _bg):
+        # Student signs up with the group code
+        r = self.client.post(reverse("signup"), {
+            "first_name": "Aruzhan", "last_name": "K", "username": "aruzhan", "email": "",
+            "password1": "Str0ngPass!x", "password2": "Str0ngPass!x", "join_code": self.group.join_code.lower(),
+        })
+        self.assertRedirects(r, reverse("student_dashboard"))
+        student = User.objects.get(username="aruzhan")
+        self.assertIn(self.group, student.class_groups.all())
+
+        r = self.client.get(reverse("student_dashboard"))
+        self.assertContains(r, "Cities")
+
+        # Submit essay, gets marked
+        r = self.client.post(reverse("task_detail", args=[self.task.pk]), {"essay": "word " * 260})
+        sub = Submission.objects.get()
+        self.assertRedirects(r, reverse("submission_detail", args=[sub.pk]))
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, Submission.MARKED)
+        self.assertEqual(sub.ai_lr, Decimal("6.5"))  # snapped to half band
+        self.assertEqual(sub.overall, 6.0)  # (6.5+6+6.5+5.5)/4 = 6.125 -> 6
+        self.assertEqual(sub.article_use, 6)
+        r = self.client.get(sub.get_absolute_url())
+        self.assertContains(r, "do research")
+        self.assertNotContains(r, "Save marks")  # students can't override
+
+        # Rewrite
+        self.client.post(reverse("task_detail", args=[self.task.pk]), {"essay": "better " * 260})
+        self.assertTrue(Submission.objects.filter(is_rewrite=True).exists())
+
+        # Student cannot open teacher pages
+        self.assertEqual(self.client.get(reverse("teacher_dashboard")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("task_list")).status_code, 302)
+
+        # Teacher reviews
+        self.client.force_login(self.teacher)
+        for name, args in [("teacher_dashboard", []), ("teacher_group", [self.group.pk]),
+                           ("teacher_student", [student.pk]), ("task_list", []),
+                           ("submission_list", []), ("task_new", [])]:
+            self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
+        r = self.client.get(reverse("teacher_group", args=[self.group.pk]))
+        self.assertContains(r, "Aruzhan")
+        r = self.client.post(sub.get_absolute_url(), {"t_ta": "", "t_cc": "", "t_lr": "", "t_gra": "6.5", "teacher_comment": "Nice"})
+        sub.refresh_from_db()
+        self.assertEqual(sub.t_gra, Decimal("6.5"))
+        self.assertEqual(sub.overall, 6.5)  # (6.5+6+6.5+6.5)/4 = 6.375 -> 6.5
+
+    @override_settings(ANTHROPIC_API_KEY="")
+    @mock.patch("core.ai.mark_in_background", side_effect=sync_mark)
+    def test_no_key_goes_to_teacher(self, _bg):
+        s = User.objects.create_user("s1", password="pass12345!")
+        self.group.students.add(s)
+        self.client.force_login(s)
+        self.client.post(reverse("task_detail", args=[self.task.pk]), {"essay": "hello " * 50})
+        sub = Submission.objects.get()
+        self.assertEqual(sub.status, Submission.FAILED)
+        self.assertContains(self.client.get(sub.get_absolute_url()), "Your teacher will mark this one")
+
+    def test_other_student_cannot_see_submission(self):
+        a = User.objects.create_user("a", password="pass12345!")
+        b = User.objects.create_user("b", password="pass12345!")
+        sub = Submission.objects.create(task=self.task, student=a, essay="x")
+        self.client.force_login(b)
+        self.assertEqual(self.client.get(sub.get_absolute_url()).status_code, 403)
+
+    def test_schema_is_valid_shape(self):
+        content = ai._build_content(Submission(task=self.task, essay="Hi", word_count=1))
+        self.assertIn("HOMEWORK ARTICLE", content[-1]["text"])
+        self.assertFalse(ai.SCHEMA["additionalProperties"])

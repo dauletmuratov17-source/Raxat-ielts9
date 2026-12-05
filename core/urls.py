@@ -1,0 +1,29 @@
+from django.contrib.auth import views as auth_views
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("signup/", views.signup, name="signup"),
+    path("password/", auth_views.PasswordChangeView.as_view(success_url="/"), name="password_change"),
+
+    # Student
+    path("my/", views.student_dashboard, name="student_dashboard"),
+    path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
+    path("submissions/<int:pk>/", views.submission_detail, name="submission_detail"),
+    path("submissions/<int:pk>/status/", views.submission_status, name="submission_status"),
+
+    # Teacher
+    path("teacher/", views.teacher_dashboard, name="teacher_dashboard"),
+    path("teacher/groups/<int:pk>/", views.teacher_group, name="teacher_group"),
+    path("teacher/students/<int:pk>/", views.teacher_student, name="teacher_student"),
+    path("teacher/tasks/", views.task_list, name="task_list"),
+    path("teacher/tasks/new/", views.task_edit, name="task_new"),
+    path("teacher/tasks/<int:pk>/edit/", views.task_edit, name="task_edit"),
+    path("teacher/tasks/<int:pk>/delete/", views.task_delete, name="task_delete"),
+    path("teacher/submissions/", views.submission_list, name="submission_list"),
+    path("teacher/submissions/<int:pk>/remark/", views.remark, name="remark"),
+]

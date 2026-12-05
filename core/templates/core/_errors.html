@@ -1,0 +1,3 @@
+{% if errors %}
+  {% for e in errors %}<div class="bar"><span>{{ e.name }}</span><div><i style="width:{{ e.pct }}%"></i></div><b>{{ e.count }}</b></div>{% endfor %}
+{% else %}<p class="mute small">Nothing yet.</p>{% endif %}
