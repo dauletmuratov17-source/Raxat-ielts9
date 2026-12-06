@@ -15,10 +15,18 @@ _django_app = get_wsgi_application()
 
 
 def application(environ, start_response):
-    # Apache passes HTTPS as an environment flag, not the X-Forwarded-Proto
-    # header that settings.py checks. Copy it over so Django knows the
-    # visitor is on https and doesn't loop on the redirect.
-    if "HTTP_X_FORWARDED_PROTO" not in environ:
+    # Work out whether the visitor is on https and tell Django through the
+    # X-Forwarded-Proto header that settings.py checks:
+    # - Cloudflare (Flexible SSL) reaches this server over plain http but sends
+    #   CF-Visitor: {"scheme":"https"}. The hosting's own proxy may rewrite
+    #   X-Forwarded-Proto to "http", so CF-Visitor wins.
+    # - Without Cloudflare, Apache sets HTTPS=on for https visitors.
+    cf = environ.get("HTTP_CF_VISITOR", "")
+    if '"https"' in cf:
+        environ["HTTP_X_FORWARDED_PROTO"] = "https"
+    elif '"http"' in cf:
+        environ["HTTP_X_FORWARDED_PROTO"] = "http"
+    elif "HTTP_X_FORWARDED_PROTO" not in environ:
         https = environ.get("HTTPS", "").lower() in ("on", "1") or environ.get("wsgi.url_scheme") == "https"
         environ["HTTP_X_FORWARDED_PROTO"] = "https" if https else "http"
     return _django_app(environ, start_response)

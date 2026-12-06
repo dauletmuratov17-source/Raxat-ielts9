@@ -129,9 +129,11 @@ CLAUDE_EFFORT = os.environ.get("CLAUDE_EFFORT", "medium")
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
-    # Set SECURE_SSL_REDIRECT=False only while the site has no https certificate yet.
-    SESSION_COOKIE_SECURE = SECURE_SSL_REDIRECT
-    CSRF_COOKIE_SECURE = SECURE_SSL_REDIRECT
+    # Behind Cloudflare, Cloudflare's "Always Use HTTPS" does the redirect, so
+    # SECURE_SSL_REDIRECT=False is fine there. Cookies stay https-only unless
+    # SECURE_COOKIES=False (only for a site with no https at all).
+    SESSION_COOKIE_SECURE = env_bool("SECURE_COOKIES", True)
+    CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
 LOGGING = {
     "version": 1,
