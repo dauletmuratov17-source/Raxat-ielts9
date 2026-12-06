@@ -99,7 +99,7 @@ class FlowTests(TestCase):
         self.client.post(reverse("task_detail", args=[self.task.pk]), {"essay": "hello " * 50})
         sub = Submission.objects.get()
         self.assertEqual(sub.status, Submission.FAILED)
-        self.assertContains(self.client.get(sub.get_absolute_url()), "Your teacher will mark this one")
+        self.assertContains(self.client.get(sub.get_absolute_url()), "Your teacher will mark it soon")
 
     def test_other_student_cannot_see_submission(self):
         a = User.objects.create_user("a", password="pass12345!")
@@ -190,3 +190,41 @@ class DeleteTests(TestCase):
         self.assertRedirects(r, reverse("teacher_dashboard"))
         self.assertFalse(ClassGroup.objects.exists())
         self.assertTrue(User.objects.filter(username="stud").exists())
+
+
+@override_settings(ANTHROPIC_API_KEY="")
+class PasteMarkingTests(TestCase):
+    def setUp(self):
+        self.t = User.objects.create_user("teach", password="x" * 8, role=User.TEACHER, is_superuser=True)
+        self.s = User.objects.create_user("stud", password="x" * 8, role=User.STUDENT)
+        g = ClassGroup.objects.create(name="G", teacher=self.t)
+        g.students.add(self.s)
+        self.task = Task.objects.create(task_type=1, number=1, title="Graph", question="Describe", is_published=True)
+        self.task.groups.add(g)
+
+    def test_no_key_submit_waits_for_teacher_and_paste_marks(self):
+        self.client.force_login(self.s)
+        self.client.post(reverse("task_detail", args=[self.task.pk]), {"essay": "word " * 160})
+        sub = Submission.objects.get()
+        self.assertEqual(sub.status, Submission.FAILED)
+        r = self.client.get(sub.get_absolute_url())
+        self.assertContains(r, "Your teacher will mark it soon")
+        self.assertNotContains(r, "ANTHROPIC")
+
+        self.client.force_login(self.t)
+        r = self.client.get(reverse("pending_marking"))
+        self.assertEqual(r.json()["pending"][0]["id"], sub.pk)
+        data = dict(FAKE)
+        import json
+        r = self.client.post(sub.get_absolute_url(), {"marking_json": json.dumps(data)}, follow=True)
+        self.assertContains(r, "Marking saved")
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, Submission.MARKED)
+        self.assertIsNotNone(sub.overall)
+        self.assertEqual(self.client.get(reverse("pending_marking")).json()["pending"], [])
+
+    def test_bad_paste_shows_error(self):
+        sub = Submission.objects.create(task=self.task, student=self.s, essay="x", word_count=1, status=Submission.FAILED)
+        self.client.force_login(self.t)
+        r = self.client.post(sub.get_absolute_url(), {"marking_json": "{not json"}, follow=True)
+        self.assertContains(r, "Could not read that marking")

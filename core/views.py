@@ -155,6 +155,15 @@ def submission_detail(request, pk):
         raise PermissionDenied
 
     form = None
+    if user.is_teacher and request.method == "POST" and "marking_json" in request.POST:
+        import json
+        try:
+            data = ai.validate_result(json.loads(request.POST["marking_json"]))
+            ai.apply_result(sub, data)
+            messages.success(request, "Marking saved. The student can see it now.")
+        except (ValueError, KeyError, TypeError) as exc:
+            messages.error(request, f"Could not read that marking: {exc}")
+        return redirect(sub)
     if user.is_teacher:
         form = OverrideForm(request.POST or None, instance=sub)
         if request.method == "POST" and form.is_valid():
@@ -168,6 +177,7 @@ def submission_detail(request, pk):
 
     others = Submission.objects.filter(task=sub.task, student=sub.student).exclude(pk=sub.pk)
     return render(request, "core/submission_detail.html", {
+        "ai_on": ai.ai_enabled(),
         "sub": sub, "form": form, "others": others, "fb": sub.feedback or {},
     })
 
@@ -237,7 +247,11 @@ def task_detail(request, pk):
             task=task, student=user, essay=essay,
             word_count=count_words(essay), is_rewrite=has_first,
         )
-        ai.mark_in_background(sub.pk)
+        if ai.ai_enabled():
+            ai.mark_in_background(sub.pk)
+        else:  # no AI key: the teacher (with Claude's help) marks it
+            sub.status = Submission.FAILED
+            sub.save(update_fields=["status"])
         return redirect(sub)
 
     return render(request, "core/student/task_detail.html", {
@@ -427,9 +441,33 @@ def submission_list(request):
 @require_POST
 def remark(request, pk):
     sub = get_object_or_404(teacher_submissions(request.user), pk=pk)
+    if not ai.ai_enabled():
+        messages.info(request, "Automatic AI marking is off on this site. Paste the marking below, or enter bands by hand.")
+        return redirect(sub)
     sub.status = Submission.PENDING
     sub.error = ""
     sub.save(update_fields=["status", "error"])
     ai.mark_in_background(sub.pk)
     messages.info(request, "Sent to the AI again. This usually takes under a minute.")
     return redirect(sub)
+
+
+@teacher_required
+def pending_marking(request):
+    """Essays waiting to be marked, as JSON (used to mark them with Claude)."""
+    subs = (teacher_submissions(request.user).filter(status=Submission.FAILED)
+            .select_related("task", "student").order_by("submitted_at"))
+    out = []
+    for s in subs:
+        if s.overall is not None:
+            continue
+        t = s.task
+        out.append({
+            "id": s.pk, "url": request.build_absolute_uri(s.get_absolute_url()),
+            "student": s.student.display_name, "task_type": t.task_type, "min_words": t.min_words,
+            "title": t.title, "question": t.question,
+            "image_url": request.build_absolute_uri(t.image.url) if t.image else "",
+            "article": t.article, "target_language": t.target_language,
+            "is_rewrite": s.is_rewrite, "word_count": s.word_count, "essay": s.essay,
+        })
+    return JsonResponse({"pending": out, "error_types": ai.ERROR_TYPES, "cefr_levels": ai.CEFR_LEVELS})

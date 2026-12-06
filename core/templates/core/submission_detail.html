@@ -11,8 +11,12 @@
 {% if sub.status == 'pending' %}
   <div class="card pending" id="pending"><div class="spin"></div><div><b>Marking your writing…</b><br><span class="mute small">This usually takes under a minute. The page updates by itself.</span></div></div>
 {% elif sub.status == 'failed' and sub.overall is None %}
-  <div class="note"><b>Your teacher will mark this one.</b> The automatic marking didn't work this time, but your writing is saved.
-  {% if user.is_teacher and sub.error %}<br><span class="small mute">Reason: {{ sub.error }}</span>{% endif %}</div>
+  {% if user.is_teacher %}
+  <div class="note"><b>Waiting for your marking.</b> {% if ai_on %}The automatic marking didn't work this time.{% else %}Paste the marking below, or enter the bands by hand.{% endif %}
+  {% if ai_on and sub.error %}<br><span class="small mute">Reason: {{ sub.error }}</span>{% endif %}</div>
+  {% else %}
+  <div class="note"><b>Your writing is saved.</b> Your teacher will mark it soon, and the feedback will appear on this page.</div>
+  {% endif %}
 {% endif %}
 
 {% if sub.overall is not None %}
@@ -77,8 +81,16 @@
       {{ form.as_p }}
       <button>Save marks</button>
     </form>
-    <form method="post" action="{% url 'remark' sub.pk %}" style="margin-top:10px">{% csrf_token %}<button class="ghost">Ask the AI to mark again</button></form>
+    {% if ai_on %}<form method="post" action="{% url 'remark' sub.pk %}" style="margin-top:10px">{% csrf_token %}<button class="ghost">Ask the AI to mark again</button></form>{% endif %}
   </div>
+  <details class="card" style="margin-top:14px" {% if sub.overall is None and not ai_on %}open{% endif %}>
+    <summary><b>Paste marking from Claude</b></summary>
+    <p class="small mute">Paste the full marking (the JSON text that starts with {) and click Save. It fills in the bands and all the feedback.</p>
+    <form method="post" class="form">{% csrf_token %}
+      <textarea name="marking_json" id="marking_json" rows="6" required placeholder='{"task_achievement_or_response": {"band": 6, "comment": "..."}, ...}'></textarea>
+      <button>Save marking</button>
+    </form>
+  </details>
   {% endif %}
 </aside>
 </div>

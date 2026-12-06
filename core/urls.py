@@ -26,4 +26,5 @@ urlpatterns = [
     path("teacher/tasks/<int:pk>/delete/", views.task_delete, name="task_delete"),
     path("teacher/submissions/", views.submission_list, name="submission_list"),
     path("teacher/submissions/<int:pk>/remark/", views.remark, name="remark"),
+    path("teacher/pending.json", views.pending_marking, name="pending_marking"),
 ]

@@ -247,5 +247,28 @@ def mark_submission(submission_id):
         close_old_connections()
 
 
+def ai_enabled():
+    return bool(settings.ANTHROPIC_API_KEY)
+
+
+def validate_result(data):
+    """Check pasted marking JSON has what apply_result needs; raise ValueError with a plain message."""
+    if not isinstance(data, dict):
+        raise ValueError("The marking must be a JSON object { ... }.")
+    for field in ("task_achievement_or_response", "coherence_and_cohesion", "lexical_resource",
+                  "grammatical_range_and_accuracy"):
+        c = data.get(field)
+        if not isinstance(c, dict) or "band" not in c:
+            raise ValueError(f"Missing {field} with a band.")
+        b = float(c["band"])
+        if not 0 <= b <= 9:
+            raise ValueError(f"{field}: band must be between 0 and 9.")
+        c.setdefault("comment", "")
+    for k in ("grammar_errors", "vocabulary_errors", "upgrades", "next_steps"):
+        if not isinstance(data.get(k, []), list):
+            raise ValueError(f"{k} must be a list.")
+    return data
+
+
 def mark_in_background(submission_id):
     threading.Thread(target=mark_submission, args=(submission_id,), daemon=True).start()
