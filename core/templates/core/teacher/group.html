@@ -4,14 +4,18 @@
 <p class="small"><a href="{% url 'teacher_dashboard' %}">← Overview</a></p>
 <h2>{{ group.name }}</h2>
 <div class="card">
-  <p style="margin:0 0 8px">Students join this group with the code <span class="code">{{ group.join_code }}</span></p>
-  <p class="small mute" style="margin:0">Or send them this sign-up link, which fills in the code: <a href="{{ join_url }}">{{ join_url }}</a></p>
+  <h3 style="margin-top:0">Add a student</h3>
+  <p class="small mute" style="margin:0 0 10px">Create the account here, then send the student the username and password shown after you click Create.</p>
+  <form method="post" class="form" style="max-width:460px">{% csrf_token %}
+    {{ add_form.as_p }}
+    <button name="add_student" value="1">Create account</button>
+  </form>
 </div>
 
 <h2 style="margin-top:28px">Register</h2>
 <p class="mute small">Overall band for each homework (first drafts). A small green number shows how much a rewrite changed the band. Click a student for their progress.</p>
 {% if not tasks %}<div class="empty">No homework is assigned to this group yet. <a href="{% url 'task_new' %}">Post a task</a> and tick this group.</div>
-{% elif not rows %}<div class="empty">No students have joined yet. Give them the code above.</div>
+{% elif not rows %}<div class="empty">No students yet. Add them with the form above.</div>
 {% else %}
 <div class="scroll"><table class="reg">
   <thead><tr><th>Student</th>{% for t in tasks %}<th class="c">{{ t.short_label }}</th>{% endfor %}<th class="c sep">Level</th><th class="num">Change</th><th class="num">Target</th><th></th></tr></thead>

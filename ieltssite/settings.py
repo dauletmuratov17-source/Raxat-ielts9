@@ -117,6 +117,9 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 
+# Public sign-up page. Off: the teacher creates student accounts on the group page.
+ALLOW_SIGNUP = env_bool("ALLOW_SIGNUP", False)
+
 # --- AI marking ---------------------------------------------------------
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")

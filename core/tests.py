@@ -40,6 +40,7 @@ class FlowTests(TestCase):
         self.assertEqual(ielts_round(6.25), 6.5)
         self.assertEqual(ielts_round(6.75), 7.0)
 
+    @override_settings(ALLOW_SIGNUP=True)
     @mock.patch("core.ai.mark_in_background", side_effect=sync_mark)
     @mock.patch("core.ai._call_claude", return_value=FAKE)
     def test_full_flow(self, _claude, _bg):
@@ -113,6 +114,7 @@ class FlowTests(TestCase):
         self.assertFalse(ai.SCHEMA["additionalProperties"])
 
 
+@override_settings(ALLOW_SIGNUP=True)
 class SignupFormTests(TestCase):
     def test_signup_without_groups_needs_only_three_fields(self):
         r = self.client.get(reverse("signup"))
@@ -128,3 +130,34 @@ class SignupFormTests(TestCase):
         self.assertContains(r, f'value="{g.pk}" selected')
         r = self.client.post(reverse("signup"), {"full_name": "T", "username": "T", "password": "abcdef", "group": g.pk})
         self.assertContains(r, "This username is taken")
+
+
+class TeacherCreatesStudentsTests(TestCase):
+    def setUp(self):
+        self.t = User.objects.create_user("teach", password="x" * 8, role=User.TEACHER)
+        self.g = ClassGroup.objects.create(name="Evening", teacher=self.t)
+
+    def test_signup_closed_by_default(self):
+        r = self.client.get(reverse("signup"))
+        self.assertRedirects(r, reverse("login"))
+        self.assertNotContains(self.client.get(reverse("login")), "Create your account")
+
+    def test_teacher_adds_student_and_resets_password(self):
+        self.client.force_login(self.t)
+        r = self.client.post(reverse("teacher_group", args=[self.g.pk]),
+                             {"add_student": "1", "full_name": "Aruzhan Karimova", "username": "aruzhan", "password": "abc123"},
+                             follow=True)
+        self.assertContains(r, "password abc123")
+        s = User.objects.get(username="aruzhan")
+        self.assertEqual((s.first_name, s.last_name, s.role), ("Aruzhan", "Karimova", User.STUDENT))
+        self.assertIn(self.g, s.class_groups.all())
+        # duplicate username shows the error on the page
+        r = self.client.post(reverse("teacher_group", args=[self.g.pk]),
+                             {"add_student": "1", "full_name": "X", "username": "Aruzhan", "password": "abc123"})
+        self.assertContains(r, "This username is taken")
+        # reset password
+        self.client.post(reverse("teacher_student", args=[s.pk]), {"new_password": "newpass9"})
+        s.refresh_from_db()
+        self.assertTrue(s.check_password("newpass9"))
+        self.client.logout()
+        self.assertTrue(self.client.login(username="aruzhan", password="newpass9"))

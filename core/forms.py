@@ -48,6 +48,51 @@ class StudentSignupForm(forms.ModelForm):
         return user
 
 
+class AddStudentForm(forms.ModelForm):
+    """The teacher creates a student account and sends the username and password to the student."""
+    full_name = forms.CharField(max_length=150, label="Student's name",
+                                widget=forms.TextInput(attrs={"placeholder": "e.g. Aruzhan Karimova"}))
+    password = forms.CharField(min_length=6, label="Password",
+                               help_text="At least 6 characters. The student can change it later.")
+
+    class Meta:
+        model = User
+        fields = ["username"]
+        help_texts = {"username": "One word, e.g. aruzhan"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields = {k: self.fields[k] for k in ("full_name", "username", "password")}
+        if not self.is_bound:
+            self.initial["password"] = new_password()
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("This username is taken. Try adding a number, e.g. aruzhan2")
+        return username
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        first, _, last = self.cleaned_data["full_name"].strip().partition(" ")
+        user.first_name, user.last_name = first, last.strip()
+        user.role = User.STUDENT
+        user.set_password(self.cleaned_data["password"])
+        if commit:
+            user.save()
+        return user
+
+
+def new_password():
+    """An easy-to-type starting password, e.g. 'kq7m4t' (no 0/o or 1/l)."""
+    import secrets
+    return "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(6))
+
+
+class SetPasswordForm(forms.Form):
+    new_password = forms.CharField(min_length=6, label="New password")
+
+
 class JoinGroupForm(forms.Form):
     join_code = forms.CharField(max_length=8, label="Group code")
 

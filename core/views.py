@@ -2,6 +2,7 @@ import re
 from collections import Counter
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -13,7 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import ai
-from .forms import (GroupForm, JoinGroupForm, OverrideForm, StudentSignupForm,
+from .forms import (AddStudentForm, GroupForm, JoinGroupForm, SetPasswordForm, OverrideForm, StudentSignupForm,
                     SubmissionForm, TaskForm)
 from .models import CRIT_KEYS, ClassGroup, Submission, Task, User
 
@@ -126,6 +127,9 @@ def home(request):
 def signup(request):
     if request.user.is_authenticated:
         return redirect("home")
+    if not settings.ALLOW_SIGNUP:
+        messages.info(request, "Accounts are created by your teacher. Ask them for your username and password.")
+        return redirect("login")
     form = StudentSignupForm(request.POST or None, code=request.GET.get("code", ""))
     if request.method == "POST" and form.is_valid():
         user = form.save(commit=False)
@@ -280,8 +284,17 @@ def teacher_dashboard(request):
 @teacher_required
 def teacher_group(request, pk):
     group = get_object_or_404(teacher_groups(request.user), pk=pk)
+    add_form = AddStudentForm(request.POST if "add_student" in request.POST else None)
     if request.method == "POST":
-        if "rename" in request.POST:
+        if "add_student" in request.POST:
+            if add_form.is_valid():
+                student = add_form.save()
+                group.students.add(student)
+                messages.success(request, f"Account created for {student.display_name}. Send them: "
+                                          f"site {request.get_host()} · username {student.username} · "
+                                          f"password {add_form.cleaned_data['password']}")
+                return redirect(group)
+        elif "rename" in request.POST:
             form = GroupForm(request.POST, instance=group)
             if form.is_valid():
                 form.save()
@@ -289,7 +302,8 @@ def teacher_group(request, pk):
         elif "remove" in request.POST:
             group.students.remove(request.POST.get("remove"))
             messages.success(request, "Student removed from the group.")
-        return redirect(group)
+        if "add_student" not in request.POST:
+            return redirect(group)
 
     students = list(group.students.order_by("first_name", "last_name", "username"))
     tasks = list(group.tasks.all())
@@ -318,7 +332,7 @@ def teacher_group(request, pk):
     return render(request, "core/teacher/group.html", {
         "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
         "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
-        "rename_form": GroupForm(instance=group),
+        "rename_form": GroupForm(instance=group), "add_form": add_form,
     })
 
 
@@ -327,6 +341,15 @@ def teacher_student(request, pk):
     student = get_object_or_404(User, pk=pk)
     if not request.user.is_superuser and not student.class_groups.filter(teacher=request.user).exists():
         raise PermissionDenied
+    if request.method == "POST" and "new_password" in request.POST:
+        pw_form = SetPasswordForm(request.POST)
+        if pw_form.is_valid():
+            student.set_password(pw_form.cleaned_data["new_password"])
+            student.save(update_fields=["password"])
+            messages.success(request, f"New password for {student.username}: {pw_form.cleaned_data['new_password']}")
+        else:
+            messages.error(request, "Use a password of at least 6 characters.")
+        return redirect("teacher_student", pk=pk)
     if request.method == "POST":
         tb = request.POST.get("target_band") or None
         student.target_band = tb
