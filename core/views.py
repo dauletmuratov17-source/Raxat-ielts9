@@ -126,14 +126,14 @@ def home(request):
 def signup(request):
     if request.user.is_authenticated:
         return redirect("home")
-    form = StudentSignupForm(request.POST or None, initial={"join_code": request.GET.get("code", "")})
+    form = StudentSignupForm(request.POST or None, code=request.GET.get("code", ""))
     if request.method == "POST" and form.is_valid():
         user = form.save(commit=False)
         user.role = User.STUDENT
         user.save()
-        code = form.cleaned_data.get("join_code")
-        if code:
-            ClassGroup.objects.get(join_code=code).students.add(user)
+        group = form.cleaned_data.get("group")
+        if group:
+            group.students.add(user)
         login(request, user)
         messages.success(request, "Welcome! Your account is ready.")
         return redirect("student_dashboard")

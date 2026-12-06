@@ -1,25 +1,51 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
 
 from .models import ClassGroup, Submission, Task, User
 
 
-class StudentSignupForm(UserCreationForm):
-    first_name = forms.CharField(max_length=150, label="First name")
-    last_name = forms.CharField(max_length=150, label="Last name")
-    email = forms.EmailField(required=False, help_text="Optional, in case you forget your password.")
-    join_code = forms.CharField(max_length=8, required=False, label="Group code",
-                                help_text="Your teacher gives you this code. You can also add it later.")
+class StudentSignupForm(forms.ModelForm):
+    """Short sign-up: name, username, one password, and the group (picked from a list)."""
+    full_name = forms.CharField(max_length=150, label="Your name",
+                                widget=forms.TextInput(attrs={"placeholder": "e.g. Aruzhan Karimova", "autofocus": True}))
+    password = forms.CharField(min_length=6, label="Password", widget=forms.PasswordInput,
+                               help_text="At least 6 characters.")
+    group = forms.ModelChoiceField(queryset=ClassGroup.objects.none(), required=False, label="Your group",
+                                   empty_label="— choose your group —")
 
     class Meta:
         model = User
-        fields = ["first_name", "last_name", "username", "email"]
+        fields = ["username"]
+        help_texts = {"username": "One word you will log in with, e.g. aruzhan"}
 
-    def clean_join_code(self):
-        code = self.cleaned_data.get("join_code", "").strip().upper()
-        if code and not ClassGroup.objects.filter(join_code=code).exists():
-            raise forms.ValidationError("No group has this code. Check it with your teacher.")
-        return code
+    def __init__(self, *args, code="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields = {k: self.fields[k] for k in ("full_name", "username", "password", "group")}
+        groups = ClassGroup.objects.order_by("name")
+        self.fields["group"].queryset = groups
+        if groups.exists():
+            self.fields["group"].required = True
+        else:
+            del self.fields["group"]
+        code = (code or "").strip().upper()
+        if code and "group" in self.fields:
+            g = groups.filter(join_code=code).first()
+            if g:
+                self.fields["group"].initial = g.pk
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("This username is taken. Try adding a number, e.g. aruzhan2")
+        return username
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        first, _, last = self.cleaned_data["full_name"].strip().partition(" ")
+        user.first_name, user.last_name = first, last.strip()
+        user.set_password(self.cleaned_data["password"])
+        if commit:
+            user.save()
+        return user
 
 
 class JoinGroupForm(forms.Form):

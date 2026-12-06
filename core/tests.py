@@ -45,8 +45,8 @@ class FlowTests(TestCase):
     def test_full_flow(self, _claude, _bg):
         # Student signs up with the group code
         r = self.client.post(reverse("signup"), {
-            "first_name": "Aruzhan", "last_name": "K", "username": "aruzhan", "email": "",
-            "password1": "Str0ngPass!x", "password2": "Str0ngPass!x", "join_code": self.group.join_code.lower(),
+            "full_name": "Aruzhan K", "username": "aruzhan", "password": "secret1",
+            "group": self.group.pk,
         })
         self.assertRedirects(r, reverse("student_dashboard"))
         student = User.objects.get(username="aruzhan")
@@ -111,3 +111,20 @@ class FlowTests(TestCase):
         content = ai._build_content(Submission(task=self.task, essay="Hi", word_count=1))
         self.assertIn("HOMEWORK ARTICLE", content[-1]["text"])
         self.assertFalse(ai.SCHEMA["additionalProperties"])
+
+
+class SignupFormTests(TestCase):
+    def test_signup_without_groups_needs_only_three_fields(self):
+        r = self.client.get(reverse("signup"))
+        self.assertNotContains(r, "Your group")
+        r = self.client.post(reverse("signup"), {"full_name": "Ali", "username": "ali", "password": "abcdef"})
+        self.assertRedirects(r, reverse("student_dashboard"))
+        self.assertEqual(User.objects.get(username="ali").first_name, "Ali")
+
+    def test_join_link_preselects_group_and_duplicate_username_rejected(self):
+        t = User.objects.create_user("t", password="x" * 8, role=User.TEACHER)
+        g = ClassGroup.objects.create(name="Evening", teacher=t)
+        r = self.client.get(reverse("signup") + f"?code={g.join_code}")
+        self.assertContains(r, f'value="{g.pk}" selected')
+        r = self.client.post(reverse("signup"), {"full_name": "T", "username": "T", "password": "abcdef", "group": g.pk})
+        self.assertContains(r, "This username is taken")
