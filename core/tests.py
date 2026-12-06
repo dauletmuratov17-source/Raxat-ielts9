@@ -161,3 +161,32 @@ class TeacherCreatesStudentsTests(TestCase):
         self.assertTrue(s.check_password("newpass9"))
         self.client.logout()
         self.assertTrue(self.client.login(username="aruzhan", password="newpass9"))
+
+
+class DeleteTests(TestCase):
+    def setUp(self):
+        self.t = User.objects.create_user("teach", password="x" * 8, role=User.TEACHER)
+        self.g = ClassGroup.objects.create(name="Evening", teacher=self.t)
+        self.s = User.objects.create_user("stud", password="x" * 8, role=User.STUDENT)
+        self.g.students.add(self.s)
+        self.client.force_login(self.t)
+
+    def test_group_page_lists_students_without_tasks(self):
+        r = self.client.get(reverse("teacher_group", args=[self.g.pk]))
+        self.assertContains(r, "Students (1)")
+        self.assertContains(r, "stud")
+
+    def test_delete_student_account(self):
+        self.client.post(reverse("teacher_group", args=[self.g.pk]), {"delete_student": self.s.pk})
+        self.assertFalse(User.objects.filter(username="stud").exists())
+
+    def test_cannot_delete_teacher_via_group(self):
+        self.g.students.add(self.t)
+        self.client.post(reverse("teacher_group", args=[self.g.pk]), {"delete_student": self.t.pk})
+        self.assertTrue(User.objects.filter(username="teach").exists())
+
+    def test_delete_group_keeps_students(self):
+        r = self.client.post(reverse("teacher_group", args=[self.g.pk]), {"delete_group": "1"})
+        self.assertRedirects(r, reverse("teacher_dashboard"))
+        self.assertFalse(ClassGroup.objects.exists())
+        self.assertTrue(User.objects.filter(username="stud").exists())

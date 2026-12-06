@@ -294,6 +294,18 @@ def teacher_group(request, pk):
                                           f"site {request.get_host()} · username {student.username} · "
                                           f"password {add_form.cleaned_data['password']}")
                 return redirect(group)
+        elif "delete_group" in request.POST:
+            name = group.name
+            group.delete()
+            messages.success(request, f"Group {name} deleted. Student accounts were kept.")
+            return redirect("teacher_dashboard")
+        elif "delete_student" in request.POST:
+            student = group.students.filter(pk=request.POST.get("delete_student"), role=User.STUDENT).first()
+            if student:
+                name = student.display_name
+                student.delete()
+                messages.success(request, f"{name}'s account and work were deleted.")
+            return redirect(group)
         elif "rename" in request.POST:
             form = GroupForm(request.POST, instance=group)
             if form.is_valid():
@@ -332,7 +344,7 @@ def teacher_group(request, pk):
     return render(request, "core/teacher/group.html", {
         "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
         "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
-        "rename_form": GroupForm(instance=group), "add_form": add_form,
+        "rename_form": GroupForm(instance=group), "add_form": add_form, "students": students,
     })
 
 

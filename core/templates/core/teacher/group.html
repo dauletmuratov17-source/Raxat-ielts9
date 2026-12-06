@@ -12,6 +12,23 @@
   </form>
 </div>
 
+<h2 style="margin-top:28px">Students ({{ students|length }})</h2>
+{% if students %}
+<div class="scroll"><table>
+  <thead><tr><th>Name</th><th>Username</th><th></th></tr></thead>
+  <tbody>{% for s in students %}
+    <tr>
+      <td><a href="{% url 'teacher_student' s.pk %}"><b>{{ s.display_name }}</b></a></td>
+      <td><code>{{ s.username }}</code></td>
+      <td style="white-space:nowrap">
+        <form method="post" class="inline" onsubmit="return confirm('Take {{ s.display_name|escapejs }} out of this group? Their account and work are kept.')">{% csrf_token %}<button class="ghost small" name="remove" value="{{ s.pk }}" style="min-height:32px;padding:2px 8px">Remove from group</button></form>
+        <form method="post" class="inline" onsubmit="return confirm('Delete {{ s.display_name|escapejs }}\'s account and ALL their essays for good? This cannot be undone.')">{% csrf_token %}<button class="ghost small" name="delete_student" value="{{ s.pk }}" style="min-height:32px;padding:2px 8px;color:#b42318">Delete account</button></form>
+      </td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<div class="empty">No students yet. Add them with the form above.</div>{% endif %}
+
 <h2 style="margin-top:28px">Register</h2>
 <p class="mute small">Overall band for each homework (first drafts). A small green number shows how much a rewrite changed the band. Click a student for their progress.</p>
 {% if not tasks %}<div class="empty">No homework is assigned to this group yet. <a href="{% url 'task_new' %}">Post a task</a> and tick this group.</div>
@@ -52,6 +69,12 @@
 <details style="margin-top:30px"><summary>Rename group</summary>
   <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:460px">{% csrf_token %}
     <div style="flex:1">{{ rename_form.name }}</div><button name="rename" value="1">Save</button>
+  </form>
+</details>
+<details style="margin-top:14px"><summary>Delete group</summary>
+  <form method="post" class="form" style="margin-top:10px" onsubmit="return confirm('Delete the group {{ group.name|escapejs }}? Student accounts and their essays are kept.')">{% csrf_token %}
+    <p class="small mute">Students in this group keep their accounts and work; they are just no longer in a group.</p>
+    <button name="delete_group" value="1" style="background:#b42318">Delete this group</button>
   </form>
 </details>
 {% endblock %}
