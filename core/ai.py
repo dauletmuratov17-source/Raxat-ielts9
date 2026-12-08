@@ -160,8 +160,10 @@ def _build_content(sub):
         f"{task.kind['brief']} (minimum {task.min_words} words). Marking scheme: {task.scheme['name']}.",
         f"QUESTION:\n{task.question}",
     ]
+    if task.is_part:
+        parts.append(task.focus_info["brief"])
     if task.image:
-        parts.append("The chart/diagram for this question is attached above as an image. Check the student's data against it.")
+        parts.append("The chart/diagram for this question is attached above as an image. Check the student's description against it.")
     if task.article:
         parts.append(f"HOMEWORK ARTICLE the student read before writing:\n{task.article}")
     if task.target_language:

@@ -119,3 +119,24 @@ a{color:var(--blue)}
 button.link{background:none;border:0;color:var(--red);padding:0;min-height:0;font-size:14px;text-decoration:underline}
 a.chip{color:var(--ink);text-decoration:none}
 @media(max-width:600px){.gtabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.gtabs a{min-height:40px}}
+.lesson-nav{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px;overflow:visible}
+.lesson-nav a{min-height:40px;min-width:44px;justify-content:center;padding:6px 10px;border:1px solid var(--line);color:var(--ink);border-radius:8px}
+.lesson-nav a.done{border-color:var(--teal);color:var(--teal)}
+.lesson-nav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* lessons */
+section.lesson{margin-top:26px}
+.lesson-head{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:8px}
+.lesson-head h3{margin:0}
+.lesson-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.lesson-acts .btn{min-height:36px;padding:4px 12px;font-size:14px}
+.lesson-acts form.give{display:flex;gap:6px;margin:0}.lesson-acts select{width:auto;padding:6px 8px;font-size:14px}.lesson-acts button{min-height:36px;padding:4px 10px;font-size:14px}
+.lesson-form fieldset{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 0 18px}
+.lesson-form legend{font:600 19px Newsreader,Georgia,serif;padding:0 6px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+@media(max-width:600px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+.lesson-form p.check{display:flex;align-items:center;gap:4px}.lesson-form p.check label{margin:0;color:var(--ink);font-size:16px}
+.trow h4{margin:0 0 4px;font-size:15px}
+.quick{background:var(--panel);border-radius:10px;padding:10px 14px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.pics figure{margin:0}.pics img{width:100%;height:80px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}.pics figcaption{font-size:12px;color:var(--mute)}
+#id_groups,.lesson-form ul{list-style:none;padding:0}
+.lesson-h{margin:22px 0 6px;font-size:18px}.lesson-h .small{font-family:"Inter Tight",system-ui,sans-serif;font-weight:400}

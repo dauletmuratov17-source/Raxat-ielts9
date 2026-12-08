@@ -87,6 +87,11 @@ class Task(models.Model):
     number = models.PositiveSmallIntegerField(default=1, help_text="Homework number within its type, e.g. 1, 2, 3...")
     word_min = models.PositiveSmallIntegerField("Minimum words", null=True, blank=True,
                                                 help_text="Leave empty for the usual length of this type.")
+    lesson = models.PositiveSmallIntegerField(null=True, blank=True,
+                                              help_text="Lesson number. Tasks with the same lesson number are shown together.")
+    lesson_title = models.CharField(max_length=120, blank=True, help_text="Optional, e.g. Introductions and overviews.")
+    focus = models.CharField("What students write", max_length=20, choices=sch.FOCUS_CHOICES, default="full",
+                             help_text="Choose a part only (e.g. introduction and overview) for practice homework.")
     title = models.CharField(max_length=200)
     question = models.TextField(help_text="The exam question exactly as students should see it.")
     image = models.ImageField(upload_to="task_images/", blank=True, help_text="Chart, graph, map or diagram for Task 1.")
@@ -98,10 +103,18 @@ class Task(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["task_type", "number"]
+        ordering = [models.F("lesson").asc(nulls_first=True), "task_type", "number"]
 
     def __str__(self):
         return f"{self.short_label} {self.title}"
+
+    @property
+    def focus_info(self):
+        return sch.FOCUS.get(self.focus, sch.FOCUS["full"])
+
+    @property
+    def is_part(self):
+        return self.focus != "full"
 
     @property
     def kind(self):
@@ -117,11 +130,13 @@ class Task(models.Model):
 
     @property
     def short_label(self):
+        if self.lesson:
+            return f"L{self.lesson}·{self.number}"
         return f"{self.kind['prefix']}·{self.number}"
 
     @property
     def min_words(self):
-        return self.word_min or self.kind["words"]
+        return self.word_min or self.focus_info["words"] or self.kind["words"]
 
 
 class Submission(models.Model):

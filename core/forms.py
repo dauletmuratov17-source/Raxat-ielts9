@@ -117,8 +117,8 @@ class GroupForm(forms.ModelForm):
 class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
-        fields = ["task_type", "number", "title", "question", "image", "word_min", "article",
-                  "target_language", "groups", "due_date", "is_published"]
+        fields = ["task_type", "focus", "lesson", "lesson_title", "number", "title", "question", "image", "word_min",
+                  "article", "target_language", "groups", "due_date", "is_published"]
         widgets = {
             "question": forms.Textarea(attrs={"rows": 5}),
             "article": forms.Textarea(attrs={"rows": 10}),
@@ -137,24 +137,96 @@ class TaskForm(forms.ModelForm):
             ok = sch.COURSE_SCHEMES.get(for_group.course, set())
             self.fields["task_type"].choices = [(k, n) for k, n in sch.KIND_CHOICES if sch.KINDS[k]["scheme"] in ok]
         self.fields["groups"].help_text = "Which groups get this task."
+        self.fields["focus"].required = False
         self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
         self.fields["task_type"].help_text = (
             "This also decides the marking criteria: IELTS tasks are marked with IELTS bands, "
             "Multi-level tasks with the Multi-level criteria, and General English / Pre-IELTS "
             "writing with the General English criteria.")
 
+    def clean_focus(self):
+        return self.cleaned_data.get("focus") or "full"
+
     def clean(self):
         data = super().clean()
-        kind = data.get("task_type")
-        groups = data.get("groups") or []
-        if kind in sch.KINDS:
-            scheme_key = sch.KINDS[kind]["scheme"]
-            wrong = [g for g in groups if scheme_key not in sch.COURSE_SCHEMES.get(g.course, {scheme_key})]
-            if wrong:
-                names = ", ".join(f"{g.name} ({g.get_course_display()})" for g in wrong)
-                self.add_error("groups", f"This type of homework doesn't suit {names}. "
-                                         f"Choose a homework type for that group, or untick it.")
+        check_groups_suit(self, data)
         return data
+
+
+def check_groups_suit(form, data):
+    kind = data.get("task_type")
+    groups = data.get("groups") or []
+    if kind in sch.KINDS:
+        scheme_key = sch.KINDS[kind]["scheme"]
+        wrong = [g for g in groups if scheme_key not in sch.COURSE_SCHEMES.get(g.course, {scheme_key})]
+        if wrong:
+            names = ", ".join(f"{g.name} ({g.get_course_display()})" for g in wrong)
+            form.add_error("groups", f"This type of homework doesn't suit {names}. "
+                                     f"Choose a homework type for that group, or untick it.")
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.ImageField):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput(attrs={"accept": "image/*", "multiple": True}))
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single = super().clean
+        if isinstance(data, (list, tuple)):
+            return [single(d, initial) for d in data if d]
+        return [single(data, initial)] if data else []
+
+
+class LessonForm(forms.Form):
+    """One lesson's homework: shared settings, then many tasks (each with its own question and picture)."""
+    groups = forms.ModelMultipleChoiceField(queryset=ClassGroup.objects.none(), widget=forms.CheckboxSelectMultiple,
+                                            help_text="Which groups get this lesson's homework.")
+    lesson = forms.IntegerField(min_value=1, max_value=999, label="Lesson number")
+    lesson_title = forms.CharField(max_length=120, required=False, label="Lesson topic (optional)",
+                                   widget=forms.TextInput(attrs={"placeholder": "e.g. Introductions and overviews"}))
+    task_type = forms.TypedChoiceField(choices=sch.KIND_CHOICES, coerce=int, label="Type of homework")
+    focus = forms.ChoiceField(choices=sch.FOCUS_CHOICES, label="What students write", initial="full")
+    common_question = forms.CharField(
+        required=False, label="Question for every task (optional)", widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Used for any task below that has no question of its own, e.g. “Write the introduction and "
+                  "overview for the chart.” Handy when the question is printed on the picture.")
+    pictures = MultipleImageField(required=False, label="Add many pictures at once (optional)",
+                                  help_text="Choose several pictures together: each picture becomes its own task.")
+    due_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    word_min = forms.IntegerField(required=False, min_value=1, label="Minimum words (optional)",
+                                  help_text="Leave empty for the usual length.")
+    is_published = forms.BooleanField(required=False, initial=True, label="Students can see it now")
+
+    def __init__(self, *args, teacher=None, for_group=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        qs = ClassGroup.objects.all() if teacher is None or teacher.is_superuser else ClassGroup.objects.filter(teacher=teacher)
+        self.fields["groups"].queryset = qs.order_by("course", "name")
+        self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
+        if for_group is not None:
+            ok = sch.COURSE_SCHEMES.get(for_group.course, set())
+            self.fields["task_type"].choices = [(k, n) for k, n in sch.KIND_CHOICES if sch.KINDS[k]["scheme"] in ok]
+
+    def clean(self):
+        data = super().clean()
+        check_groups_suit(self, data)
+        return data
+
+
+class LessonTaskForm(forms.Form):
+    title = forms.CharField(max_length=200, required=False, widget=forms.TextInput(attrs={"placeholder": "e.g. Coffee exports (optional)"}))
+    question = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    image = forms.ImageField(required=False, label="Picture", widget=forms.ClearableFileInput(attrs={"accept": "image/*"}))
+
+    def has_content(self):
+        d = getattr(self, "cleaned_data", {}) or {}
+        return bool(d.get("question", "").strip() or d.get("image"))
+
+
+LessonTaskFormSet = forms.formset_factory(LessonTaskForm, extra=3, max_num=30, absolute_max=30)
 
 
 class SubmissionForm(forms.Form):

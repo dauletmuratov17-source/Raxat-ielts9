@@ -3,12 +3,16 @@
 {% block content %}
 <p class="small"><a href="{% if user.is_teacher %}{% url 'task_list' %}{% else %}{% url 'student_dashboard' %}{% endif %}">← Back</a></p>
 <h2><span class="tag">{{ task.short_label }}</span> {{ task.title }}</h2>
-<p class="mute small">{{ task.get_task_type_display }}{% if task.due_date %} · due {{ task.due_date|date:"j F" }}{% endif %}</p>
+<p class="mute small">{% if task.lesson %}Lesson {{ task.lesson }}{% if task.lesson_title %}: {{ task.lesson_title }}{% endif %} · {% endif %}{{ task.get_task_type_display }}{% if task.due_date %} · due {{ task.due_date|date:"j F" }}{% endif %}</p>
+{% if siblings|length > 1 %}
+<nav class="lesson-nav" aria-label="Tasks in this lesson">{% for t in siblings %}<a href="{% url 'task_detail' t.pk %}" class="{% if t.pk == task.pk %}on{% endif %}{% if t.pk in done_ids %} done{% endif %}" title="{{ t.title }}">{{ t.number }}{% if t.pk in done_ids %} ✓{% endif %}</a>{% endfor %}</nav>
+{% endif %}
 
 <div class="split">
 <section>
   <h3>Question</h3>
   <div class="task-q">{{ task.question }}</div>
+  {% if task.is_part %}<p class="note"><b>This time:</b> {{ task.focus_info.student }}</p>{% endif %}
   {% if task.image %}<img class="task-img" src="{{ task.image.url }}" alt="Chart for this task">{% endif %}
 
   {% if not user.is_teacher %}

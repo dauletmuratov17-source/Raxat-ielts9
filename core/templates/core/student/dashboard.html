@@ -25,13 +25,16 @@
 <section>
   <h2>Homework</h2>
   {% if task_rows %}
+  {% for sec in task_sections %}
+  {% if sec.lesson %}<h3 class="lesson-h">Lesson {{ sec.lesson }}{% if sec.title %}: {{ sec.title }}{% endif %} <span class="small mute">{{ sec.done }}/{{ sec.rows|length }} done</span></h3>
+  {% elif task_sections|length > 1 %}<h3 class="lesson-h">Other homework</h3>{% endif %}
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Status</th><th class="num">Band</th></tr></thead>
+    <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Status</th><th class="num">Result</th></tr></thead>
     <tbody>
-    {% for r in task_rows %}
+    {% for r in sec.rows %}
       <tr>
         <td><span class="tag">{{ r.task.short_label }}</span></td>
-        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a></td>
+        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a>{% if r.task.is_part %}<div class="small mute">{{ r.task.focus_info.label|cut:" (Task 1 reports)"|cut:" (Task 2 essays)" }}</div>{% endif %}</td>
         <td class="small">{{ r.task.due_date|date:"d M"|default:"–" }}</td>
         <td class="small">
           {% if not r.first %}<span class="tag wait">To do</span>
@@ -44,6 +47,7 @@
     {% endfor %}
     </tbody>
   </table></div>
+  {% endfor %}
   {% else %}
     <div class="empty">No homework yet. {% if groups %}Your teacher hasn't posted any tasks for your group.{% else %}Join your group first.{% endif %}</div>
   {% endif %}

@@ -1,0 +1,84 @@
+{% extends "core/base.html" %}
+{% block title %}New lesson homework{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'task_list' %}{% if for_group %}?g={{ for_group.pk }}{% endif %}">← Homework{% if for_group %} for {{ for_group.name }}{% endif %}</a></p>
+<h2>{% if adding_to %}Add tasks to Lesson {{ adding_to.lesson }}{% else %}New lesson homework{% endif %}{% if for_group %} <span class="tag">{{ for_group.name }}</span>{% endif %}</h2>
+<p class="mute small" style="max-width:780px">Post all of one lesson's homework at once. Every task gets its own question and picture, and students see them together as Lesson 1, task 1, 2, 3 and so on.</p>
+
+<form method="post" enctype="multipart/form-data" class="form lesson-form" style="max-width:820px">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <fieldset><legend>1. The lesson</legend>
+    <div class="fgrid">
+      <p>{{ form.lesson.errors }}{{ form.lesson.label_tag }}{{ form.lesson }}</p>
+      <p>{{ form.lesson_title.errors }}{{ form.lesson_title.label_tag }}{{ form.lesson_title }}</p>
+    </div>
+    <p>{{ form.groups.errors }}{{ form.groups.label_tag }}{{ form.groups }}</p>
+    <div class="fgrid">
+      <p>{{ form.task_type.errors }}{{ form.task_type.label_tag }}{{ form.task_type }}</p>
+      <p>{{ form.focus.errors }}{{ form.focus.label_tag }}{{ form.focus }}<span class="helptext">For practice, students can write just one part, e.g. the introduction and overview.</span></p>
+    </div>
+    <div class="fgrid">
+      <p>{{ form.due_date.errors }}{{ form.due_date.label_tag }}{{ form.due_date }}</p>
+      <p>{{ form.word_min.errors }}{{ form.word_min.label_tag }}{{ form.word_min }}<span class="helptext">{{ form.word_min.help_text }}</span></p>
+    </div>
+    <p class="check">{{ form.is_published }} {{ form.is_published.label_tag }}</p>
+  </fieldset>
+
+  <fieldset><legend>2. The tasks</legend>
+    <p>{{ form.common_question.errors }}{{ form.common_question.label_tag }}{{ form.common_question }}<span class="helptext">{{ form.common_question.help_text }}</span></p>
+    <div class="quick">
+      <p>{{ form.pictures.errors }}{{ form.pictures.label_tag }}{{ form.pictures }}<span class="helptext">{{ form.pictures.help_text }}</span></p>
+      <div id="pics" class="pics"></div>
+    </div>
+    <p class="small mute" style="margin:16px 0 6px">Or add the tasks one by one, each with its own question and picture:</p>
+    {{ formset.management_form }}
+    <div id="rows">
+    {% for f in formset %}
+      <div class="trow card">
+        <h4>Task <span class="ix">{{ forloop.counter }}</span></h4>
+        {{ f.non_field_errors }}
+        <p>{{ f.title.errors }}<label for="{{ f.title.id_for_label }}">Title</label>{{ f.title }}</p>
+        <p>{{ f.question.errors }}<label for="{{ f.question.id_for_label }}">Question</label>{{ f.question }}</p>
+        <p>{{ f.image.errors }}<label for="{{ f.image.id_for_label }}">Picture</label>{{ f.image }}</p>
+      </div>
+    {% endfor %}
+    </div>
+    <template id="row-tpl">
+      <div class="trow card">
+        <h4>Task <span class="ix"></span></h4>
+        <p><label for="id_t-__prefix__-title">Title</label>{{ formset.empty_form.title }}</p>
+        <p><label for="id_t-__prefix__-question">Question</label>{{ formset.empty_form.question }}</p>
+        <p><label for="id_t-__prefix__-image">Picture</label>{{ formset.empty_form.image }}</p>
+      </div>
+    </template>
+    <button type="button" class="ghost" id="add-row">+ Add another task</button>
+  </fieldset>
+
+  <button>Save lesson homework</button>
+</form>
+<script>
+(function(){
+  var total = document.getElementById("id_t-TOTAL_FORMS"), rows = document.getElementById("rows");
+  var tpl = document.getElementById("row-tpl").innerHTML;
+  document.getElementById("add-row").addEventListener("click", function(){
+    var n = parseInt(total.value, 10);
+    if (n >= 30) return;
+    var div = document.createElement("div");
+    div.innerHTML = tpl.replace(/__prefix__/g, n);
+    var row = div.firstElementChild; row.querySelector(".ix").textContent = n + 1;
+    rows.appendChild(row); total.value = n + 1;
+    row.querySelector("input,textarea").focus();
+  });
+  // Show the pictures chosen all at once
+  var many = document.getElementById("id_pictures"), box = document.getElementById("pics");
+  if (many) many.addEventListener("change", function(){
+    box.innerHTML = "";
+    Array.prototype.forEach.call(many.files, function(f, i){
+      var fig = document.createElement("figure"), img = document.createElement("img"), cap = document.createElement("figcaption");
+      img.src = URL.createObjectURL(f); img.alt = f.name; cap.textContent = "Picture " + (i + 1);
+      fig.appendChild(img); fig.appendChild(cap); box.appendChild(fig);
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -384,3 +384,75 @@ class HomeworkByGroupTests(TestCase):
         self.assertRedirects(r, reverse("task_list") + f"?g={self.ml.pk}")
         self.assertTrue(self.ml.tasks.filter(title="Birthday").exists())
         self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "New homework for this group")
+
+
+def png(name="chart.png"):
+    import io
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(buf, "PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+@override_settings(MEDIA_ROOT="/tmp/test-media")
+class LessonHomeworkTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user("t", password="pass12345!", role=User.TEACHER)
+        self.g = ClassGroup.objects.create(name="IELTS1", teacher=self.teacher, course="ielts")
+        self.s = User.objects.create_user("s", password="pass12345!")
+        self.g.students.add(self.s)
+        self.client.force_login(self.teacher)
+
+    def post_lesson(self, **extra):
+        data = {"groups": [self.g.pk], "lesson": 1, "lesson_title": "Intros and overviews", "task_type": 1,
+                "focus": "intro_overview", "common_question": "Write the introduction and overview.",
+                "is_published": "on", "t-TOTAL_FORMS": 2, "t-INITIAL_FORMS": 0,
+                "t-0-question": "The graph shows coffee exports.", "t-0-image": png("a.png"),
+                "t-1-question": "", "pictures": [png("b.png"), png("c.png")]}
+        data.update(extra)
+        return self.client.post(reverse("lesson_new") + f"?group={self.g.pk}", data)
+
+    def test_many_tasks_in_one_lesson(self):
+        r = self.client.get(reverse("lesson_new") + f"?group={self.g.pk}")
+        self.assertEqual(r.context["form"].initial["lesson"], 1)
+        r = self.post_lesson()
+        self.assertRedirects(r, reverse("task_list") + f"?g={self.g.pk}")
+        tasks = list(Task.objects.filter(lesson=1).order_by("number"))
+        self.assertEqual(len(tasks), 3)
+        self.assertEqual([t.short_label for t in tasks], ["L1·1", "L1·2", "L1·3"])
+        self.assertTrue(all(t.image for t in tasks))
+        self.assertEqual(tasks[1].question, "Write the introduction and overview.")
+        self.assertEqual(tasks[0].min_words, 40)
+        self.assertTrue(all(self.g in t.groups.all() for t in tasks))
+        # adding more to the same lesson carries on numbering; next new lesson is 2
+        self.post_lesson(**{"t-TOTAL_FORMS": 1, "t-0-question": "A map", "pictures": []})
+        self.assertEqual(Task.objects.filter(lesson=1).count(), 4)
+        self.assertEqual(self.client.get(reverse("lesson_new") + f"?group={self.g.pk}").context["form"].initial["lesson"], 2)
+        r = self.client.get(reverse("task_list") + f"?g={self.g.pk}")
+        self.assertContains(r, "Lesson 1: Intros and overviews")
+        # students see the lesson, the part-only note and the lesson navigation
+        self.client.force_login(self.s)
+        r = self.client.get(reverse("student_dashboard"))
+        self.assertContains(r, "Lesson 1: Intros and overviews")
+        self.assertContains(r, "0/4 done")
+        r = self.client.get(reverse("task_detail", args=[tasks[1].pk]))
+        self.assertContains(r, "Write only the introduction")
+        self.assertContains(r, 'class="lesson-nav"')
+        # marking instructions say it is a part answer
+        sub = Submission.objects.create(task=tasks[0], student=self.s, essay="The graph...", word_count=45)
+        text = ai._build_content(sub)[-1]["text"]
+        self.assertIn("ONLY the introduction and the overview", text)
+
+    def test_picture_without_question_needs_common_question(self):
+        r = self.post_lesson(common_question="")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "no question")
+        self.assertFalse(Task.objects.exists())
+
+    def test_give_whole_lesson(self):
+        self.post_lesson()
+        g2 = ClassGroup.objects.create(name="IELTS2", teacher=self.teacher, course="ielts")
+        ids = list(Task.objects.values_list("pk", flat=True))
+        self.client.post(reverse("task_list"), {"task": ids, "group": g2.pk})
+        self.assertEqual(g2.tasks.count(), 3)

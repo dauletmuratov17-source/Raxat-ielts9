@@ -100,6 +100,41 @@ KINDS = {
 }
 KIND_CHOICES = [(k, v["label"]) for k, v in KINDS.items()]
 
+# What part of the answer the student writes. "words" replaces the usual minimum.
+FOCUS = {
+    "full": {"short": "whole answer", "label": "The whole answer", "words": None, "student": "", "brief": ""},
+    "intro_overview": {
+        "short": "intro + overview only", "label": "Only the introduction and overview (Task 1 reports)", "words": 40,
+        "student": "Write only the introduction (paraphrase the question) and the overview (the main trends or features). No body paragraphs.",
+        "brief": ("PART-ANSWER PRACTICE: the student was asked to write ONLY the introduction and the overview of this "
+                  "Task 1 report, not the body paragraphs. Mark only what was asked. Do not penalise the missing body "
+                  "paragraphs, missing details or the low word count. For the first criterion judge (a) whether the "
+                  "introduction paraphrases the question accurately in the student's own words, and (b) whether the "
+                  "overview clearly picks out the 2-3 main trends, features or comparisons WITHOUT specific numbers. "
+                  "Judge the other criteria on the language used. Say in the summary that the scores are an indication "
+                  "for these two paragraphs only."),
+    },
+    "intro": {
+        "short": "introduction only", "label": "Only the introduction (Task 2 essays)", "words": 30,
+        "student": "Write only the introduction: paraphrase the question and give your thesis (your position or what the essay will do).",
+        "brief": ("PART-ANSWER PRACTICE: the student was asked to write ONLY the introduction of this essay. Mark only "
+                  "what was asked; do not penalise the missing body or conclusion or the low word count. For the first "
+                  "criterion judge the paraphrase of the question and how clear the thesis or position is. Judge the "
+                  "other criteria on the language used. Say in the summary that the scores are an indication for the "
+                  "introduction only."),
+    },
+    "body": {
+        "short": "one body paragraph", "label": "Only one body paragraph", "words": 80,
+        "student": "Write only one body paragraph: a clear topic sentence, explanation and an example or data.",
+        "brief": ("PART-ANSWER PRACTICE: the student was asked to write ONLY ONE body paragraph. Mark only what was "
+                  "asked; do not penalise the missing introduction, other paragraphs or conclusion, or the low word "
+                  "count. For the first criterion judge the topic sentence, development and support. Judge the other "
+                  "criteria on the language used. Say in the summary that the scores are an indication for one "
+                  "paragraph only."),
+    },
+}
+FOCUS_CHOICES = [(k, v["label"]) for k, v in FOCUS.items()]
+
 # Group types, and the kinds of homework that suit each one.
 COURSE_CHOICES = [
     ("ielts", "IELTS"),

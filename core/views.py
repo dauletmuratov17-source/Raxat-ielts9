@@ -10,14 +10,14 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
 from django.urls import reverse
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import ai, schemes
-from .forms import (AddStudentForm, GroupForm, JoinGroupForm, SetPasswordForm, OverrideForm, StudentSignupForm,
-                    SubmissionForm, TaskForm)
+from .forms import (AddStudentForm, GroupForm, JoinGroupForm, LessonForm, LessonTaskFormSet, SetPasswordForm,
+                    OverrideForm, StudentSignupForm, SubmissionForm, TaskForm)
 from .models import CRIT_KEYS, ClassGroup, Submission, Task, User
 
 
@@ -240,6 +240,14 @@ def student_dashboard(request):
         mine = by_task.get(t.id, [])
         first = next((s for s in mine if not s.is_rewrite), None)
         task_rows.append({"task": t, "first": first, "count": len(mine), "latest": mine[-1] if mine else None})
+    lessons = {}
+    for r in task_rows:
+        t = r["task"]
+        sec = lessons.setdefault(t.lesson or 0, {"lesson": t.lesson, "title": "", "rows": [], "done": 0})
+        sec["rows"].append(r)
+        sec["title"] = sec["title"] or t.lesson_title
+        sec["done"] += 1 if r["first"] else 0
+    task_sections = [lessons[k] for k in sorted(lessons, key=lambda k: -k)]
 
     marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
     points = progress_points(marked)
@@ -255,6 +263,7 @@ def student_dashboard(request):
         "join_form": join_form,
         "groups": user.class_groups.all(),
         "task_rows": task_rows,
+        "task_sections": task_sections,
         "points": points,
         "latest_band": firsts[-1] if firsts else None,
         "change": firsts[-1] - firsts[0] if len(firsts) > 1 else None,
@@ -288,7 +297,14 @@ def task_detail(request, pk):
             sub.save(update_fields=["status"])
         return redirect(sub)
 
+    siblings, done_ids = [], set()
+    if task.lesson:
+        pool = (teacher_tasks(user).filter(groups__in=task.groups.all()) if user.is_teacher else student_tasks(user))
+        siblings = list(pool.filter(lesson=task.lesson).distinct().order_by("number"))
+        if not user.is_teacher:
+            done_ids = set(user.submissions.filter(task__in=siblings).values_list("task_id", flat=True))
     return render(request, "core/student/task_detail.html", {
+        "siblings": siblings, "done_ids": done_ids,
         "task": task, "form": form, "mine": mine, "has_first": has_first,
         "targets": [l.strip() for l in task.target_language.splitlines() if l.strip()],
     })
@@ -451,18 +467,25 @@ def task_list(request):
     user = request.user
     groups = list(teacher_groups(user).annotate(n_students=Count("students", distinct=True)).order_by("course", "name"))
     if request.method == "POST":
-        task = get_object_or_404(teacher_tasks(user), pk=request.POST.get("task"))
+        tasks = list(teacher_tasks(user).filter(pk__in=request.POST.getlist("task")))
         group = get_object_or_404(teacher_groups(user), pk=request.POST.get("group"))
+        if not tasks:
+            raise Http404
+        what = tasks[0].short_label + " " + tasks[0].title if len(tasks) == 1 else f"{len(tasks)} tasks"
         if "unassign" in request.POST:
-            task.groups.remove(group)
-            messages.success(request, f"{task.short_label} {task.title} was taken away from {group.name}. "
-                                      f"Work already sent is kept.")
-        elif not suits(task, group):
-            messages.error(request, f"{task.kind['label']} doesn't suit {group.name} "
-                                    f"({group.get_course_display()}), so it wasn't given.")
+            for t in tasks:
+                t.groups.remove(group)
+            messages.success(request, f"{what} taken away from {group.name}. Work already sent is kept.")
         else:
-            task.groups.add(group)
-            messages.success(request, f"{task.short_label} {task.title} is now given to {group.name}.")
+            ok = [t for t in tasks if suits(t, group)]
+            if not ok:
+                messages.error(request, f"{tasks[0].kind['label']} doesn't suit {group.name} "
+                                        f"({group.get_course_display()}), so nothing was given.")
+            else:
+                for t in ok:
+                    t.groups.add(group)
+                what = ok[0].short_label + " " + ok[0].title if len(ok) == 1 else f"{len(ok)} tasks"
+                messages.success(request, f"{what} now given to {group.name}.")
         return redirect(homework_url(request.POST.get("tab")))
 
     tab = request.GET.get("g", "all")
@@ -495,15 +518,102 @@ def task_list(request):
         tab = "all"
         shown = tasks
     kinds_here = sorted({t.task_type for t in shown})
-    kind_tabs = [{"value": k, "name": schemes.KINDS[k]["label"].split(" (")[0], "n": sum(1 for t in shown if t.task_type == k)}
-                 for k in kinds_here if k in schemes.KINDS]
+    kind_tabs = [{"value": k, "name": schemes.KINDS[k]["label"].split(" (")[0],
+                  "n": sum(1 for t in shown if t.task_type == k)} for k in kinds_here if k in schemes.KINDS]
     if kind_filter.isdigit():
         shown = [t for t in shown if t.task_type == int(kind_filter)]
     for t in shown:
         t.can_give = [g for g in groups if g not in t.group_list and suits(t, g)]
     return render(request, "core/teacher/task_list.html", {
-        "tasks": shown, "groups": groups, "tab": tab, "current": current, "n_all": len(tasks),
+        "sections": lesson_sections(shown, by_groups=current is None), "n_shown": len(shown),
+        "groups": groups, "tab": tab, "current": current, "n_all": len(tasks),
         "n_drafts": n_drafts, "kind_tabs": kind_tabs, "kind_filter": kind_filter,
+    })
+
+
+def lesson_sections(tasks, by_groups=False):
+    """Split tasks into lessons, newest lesson first; tasks without a lesson go last."""
+    sections = {}
+    for t in tasks:
+        gkey = tuple(sorted(g.pk for g in getattr(t, "group_list", []))) if by_groups else ()
+        key = (t.lesson or 0, gkey)
+        sec = sections.setdefault(key, {"lesson": t.lesson, "title": "", "tasks": [], "due": None,
+                                        "groups": getattr(t, "group_list", []) if by_groups else []})
+        sec["tasks"].append(t)
+        sec["title"] = sec["title"] or t.lesson_title
+        if t.due_date and (sec["due"] is None or t.due_date > sec["due"]):
+            sec["due"] = t.due_date
+    out = sorted(sections.values(), key=lambda s: -(s["lesson"] or 0))
+    for sec in out:
+        sec["ids"] = [t.pk for t in sec["tasks"]]
+        sec["can_give"] = []
+        if sec["lesson"]:
+            seen = set()
+            for t in sec["tasks"]:
+                for g in getattr(t, "can_give", []):
+                    if g.pk not in seen:
+                        seen.add(g.pk)
+                        sec["can_give"].append(g)
+    return out
+
+
+def next_lesson_number(user, group=None):
+    qs = group.tasks.all() if group else teacher_tasks(user)
+    return (qs.aggregate(m=Max("lesson"))["m"] or 0) + 1
+
+
+@teacher_required
+def lesson_new(request):
+    """Post one lesson's homework: several tasks at once, each with its own question and picture."""
+    user = request.user
+    gid = request.GET.get("group", "")
+    for_group = teacher_groups(user).filter(pk=gid).first() if gid.isdigit() else None
+    lesson_no = request.GET.get("lesson", "")
+    initial = {"is_published": True, "focus": "full",
+               "task_type": schemes.COURSE_DEFAULT_KIND.get(for_group.course, 2) if for_group else 2}
+    if for_group:
+        initial["groups"] = [for_group.pk]
+    existing = None
+    if lesson_no.isdigit():
+        pool = for_group.tasks.all() if for_group else teacher_tasks(user)
+        existing = pool.filter(lesson=int(lesson_no)).order_by("number").first()
+        initial["lesson"] = int(lesson_no)
+        if existing:
+            initial.update(lesson_title=existing.lesson_title, task_type=existing.task_type, focus=existing.focus,
+                           due_date=existing.due_date, groups=[g.pk for g in existing.groups.all()],
+                           is_published=existing.is_published)
+    else:
+        initial["lesson"] = next_lesson_number(user, for_group)
+    form = LessonForm(request.POST or None, request.FILES or None, teacher=user, for_group=for_group, initial=initial)
+    formset = LessonTaskFormSet(request.POST or None, request.FILES or None, prefix="t")
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        d = form.cleaned_data
+        common = d["common_question"].strip()
+        items = [(f.cleaned_data.get("title", "").strip(), f.cleaned_data.get("question", "").strip(),
+                  f.cleaned_data.get("image")) for f in formset if f.has_content()]
+        items += [("", "", pic) for pic in d["pictures"]]
+        if not items:
+            form.add_error(None, "Add at least one task: a question, a picture, or both.")
+        elif not common and any(not q for _t, q, _i in items):
+            form.add_error("common_question", "Some tasks have a picture but no question. Write a question for "
+                                              "every task here, or type one below each picture.")
+        else:
+            groups = list(d["groups"])
+            same = Task.objects.filter(lesson=d["lesson"], groups__in=groups).distinct()
+            start = (same.aggregate(m=Max("number"))["m"] or 0) + 1
+            for i, (title, q, img) in enumerate(items):
+                t = Task.objects.create(
+                    task_type=d["task_type"], focus=d["focus"], lesson=d["lesson"], lesson_title=d["lesson_title"],
+                    number=start + i, title=title or f"Task {start + i}", question=q or common,
+                    image=img or "", word_min=d["word_min"], due_date=d["due_date"], is_published=d["is_published"])
+                t.groups.set(groups)
+            names = ", ".join(g.name for g in groups)
+            messages.success(request, f"Lesson {d['lesson']} homework saved: {len(items)} task"
+                                      f"{'s' if len(items) != 1 else ''} for {names}.")
+            back = for_group.pk if for_group else groups[0].pk
+            return redirect(homework_url(back))
+    return render(request, "core/teacher/lesson_form.html", {
+        "form": form, "formset": formset, "for_group": for_group, "adding_to": existing,
     })
 
 
@@ -596,7 +706,8 @@ def pending_marking(request):
             "student": s.student.display_name, "task_type": t.task_type, "kind": t.kind["label"],
             "marking_scheme": t.scheme_key, "criteria_json_keys": [j for _k, j, _n in t.scheme["criteria"]],
             "score_max": t.scheme["max"], "score_step": t.scheme["step"], "min_words": t.min_words,
-            "title": t.title, "question": t.question,
+            "title": t.title, "question": t.question, "lesson": t.lesson,
+            "part_only": t.focus_info["brief"] if t.is_part else "",
             "image_url": request.build_absolute_uri(t.image.url) if t.image else "",
             "article": t.article, "target_language": t.target_language,
             "is_rewrite": s.is_rewrite, "word_count": s.word_count, "essay": s.essay,

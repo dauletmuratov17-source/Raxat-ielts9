@@ -22,6 +22,7 @@ urlpatterns = [
     path("teacher/students/<int:pk>/", views.teacher_student, name="teacher_student"),
     path("teacher/tasks/", views.task_list, name="task_list"),
     path("teacher/tasks/new/", views.task_edit, name="task_new"),
+    path("teacher/tasks/lesson/new/", views.lesson_new, name="lesson_new"),
     path("teacher/tasks/<int:pk>/edit/", views.task_edit, name="task_edit"),
     path("teacher/tasks/<int:pk>/delete/", views.task_delete, name="task_delete"),
     path("teacher/submissions/", views.submission_list, name="submission_list"),
