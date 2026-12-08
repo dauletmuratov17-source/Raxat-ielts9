@@ -21,8 +21,8 @@
 
 {% if sub.overall is not None %}
 <div class="bands">
-  {% for b in sub.bands %}<div title="{{ b.name }}"><b>{{ b.band|band }}</b><span class="small">{{ b.name }}</span>{% if b.overridden %}<br><span class="small">set by teacher{% if user.is_teacher %} (AI {{ b.ai|band }}){% endif %}</span>{% endif %}</div>{% endfor %}
-  <div class="ov"><b>{{ sub.overall|band }}</b><span class="small">Overall band</span></div>
+  {% for b in sub.bands %}<div title="{{ b.name }}"><b>{% if sub.is_ielts %}{{ b.band|band }}{% else %}{{ b.band|floatformat:"-1" }}<span class="small">/{{ b.max }}</span>{% endif %}</b><span class="small">{{ b.name }}</span>{% if b.overridden %}<br><span class="small">set by teacher{% if user.is_teacher %} (AI {{ b.ai|floatformat:"-1" }}){% endif %}</span>{% endif %}</div>{% endfor %}
+  <div class="ov"><b>{{ sub.overall_display }}</b><span class="small">{{ sub.scheme.overall_label }}</span></div>
 </div>
 <p class="small mute">{% if sub.cefr %}General English level: <b>{{ sub.cefr }}</b>{% endif %}{% if sub.article_use is not None %} · Article use: <b>{{ sub.article_use }}/10</b>{% endif %}{% if sub.is_overridden %} · Checked by your teacher{% endif %}</p>
 {% endif %}
@@ -38,8 +38,8 @@
   {% endif %}
 
   {% if fb.criteria %}
-  <h3>Why these bands</h3>
-  {% for b in sub.bands %}{% if b.comment %}<p><b>{{ b.name }} ({{ b.ai|band }}).</b> {{ b.comment }}</p>{% endif %}{% endfor %}
+  <h3>Why these {% if sub.is_ielts %}bands{% else %}scores{% endif %}</h3>
+  {% for b in sub.bands %}{% if b.comment %}<p><b>{{ b.name }} ({% if sub.is_ielts %}{{ b.ai|band }}{% else %}{{ b.ai|floatformat:"-1" }}/{{ b.max }}{% endif %}).</b> {{ b.comment }}</p>{% endif %}{% endfor %}
   {% endif %}
 
   {% if fb.grammar %}
@@ -70,13 +70,13 @@
 
   {% if others %}
   <h3 style="margin-top:18px">Other versions</h3>
-  {% for o in others %}<p style="margin:4px 0"><a href="{% url 'submission_detail' o.pk %}">{% if o.is_rewrite %}Rewrite{% else %}First draft{% endif %}, {{ o.submitted_at|date:"d M H:i" }}</a>{% if o.overall is not None %} · {{ o.overall|band }}{% endif %}</p>{% endfor %}
+  {% for o in others %}<p style="margin:4px 0"><a href="{% url 'submission_detail' o.pk %}">{% if o.is_rewrite %}Rewrite{% else %}First draft{% endif %}, {{ o.submitted_at|date:"d M H:i" }}</a>{% if o.overall is not None %} · {{ o.overall_display }}{% endif %}</p>{% endfor %}
   {% endif %}
 
   {% if form %}
   <div class="card" style="margin-top:22px">
     <h3>Your marks</h3>
-    <p class="small mute">Leave a band on "Keep AI band" to keep the AI's mark. Your bands replace the AI's everywhere, including the student's charts.</p>
+    <p class="small mute">Leave a score on "Keep AI score" to keep the AI's mark. Your scores replace the AI's everywhere, including the student's charts.</p>
     <form method="post" class="form">{% csrf_token %}
       {{ form.as_p }}
       <button>Save marks</button>

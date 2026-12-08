@@ -228,3 +228,101 @@ class PasteMarkingTests(TestCase):
         self.client.force_login(self.t)
         r = self.client.post(sub.get_absolute_url(), {"marking_json": "{not json"}, follow=True)
         self.assertContains(r, "Could not read that marking")
+
+
+ML = {
+    "task_completion": {"band": 4, "comment": "All points covered, a little short."},
+    "organisation": {"band": 4.5, "comment": "Clear greeting and closing."},
+    "vocabulary": {"band": 3.6, "comment": "Some informal words in a formal letter."},
+    "grammar": {"band": 4, "comment": "Mostly accurate."},
+    "grammar_errors": [], "vocabulary_errors": [{"original": "wanna", "correction": "would like to",
+                                                 "reason": "Too informal.", "type": "Word choice"}],
+    "upgrades": [], "article": {"used": [], "missed": [], "ideas": "", "score": 0},
+    "cefr": "B2", "summary": "Good letter.", "next_steps": ["Use formal phrases."],
+}
+GEN = {
+    "content": {"band": 4, "comment": "c"}, "communicative_achievement": {"band": 3, "comment": "c"},
+    "organisation": {"band": 3.4, "comment": "c"}, "language": {"band": 3, "comment": "c"},
+    "grammar_errors": [], "vocabulary_errors": [], "upgrades": [],
+    "article": {"used": [], "missed": [], "ideas": "", "score": 0},
+    "cefr": "A2", "summary": "s", "next_steps": [],
+}
+
+
+class GroupTypeTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user("t", password="pass12345!", role=User.TEACHER)
+        self.ml = ClassGroup.objects.create(name="MULTI1", teacher=self.teacher, course="multilevel")
+        self.ge = ClassGroup.objects.create(name="GE1", teacher=self.teacher, course="general")
+        self.letter = Task.objects.create(task_type=4, number=1, title="Complaint", question="Write to the manager...")
+        self.letter.groups.add(self.ml)
+        self.topic = Task.objects.create(task_type=6, number=1, title="My city", question="Describe your city.")
+        self.topic.groups.add(self.ge)
+        self.s1 = User.objects.create_user("s1", password="pass12345!")
+        self.ml.students.add(self.s1)
+        self.s2 = User.objects.create_user("s2", password="pass12345!")
+        self.ge.students.add(self.s2)
+
+    def test_multilevel_marking_and_pages(self):
+        sub = Submission.objects.create(task=self.letter, student=self.s1, essay="Dear Sir...", word_count=130)
+        ai.apply_result(sub, ai.validate_result(dict(ML), "multilevel"))
+        sub.refresh_from_db()
+        self.assertEqual(self.letter.short_label, "FL·1")
+        self.assertEqual(sub.ai_lr, Decimal("3.5"))
+        self.assertEqual(sub.overall, 16.0)
+        self.assertEqual(sub.overall_display, "16/24")
+        self.assertEqual(sub.percent, 67)
+        self.client.force_login(self.teacher)
+        r = self.client.get(sub.get_absolute_url())
+        self.assertContains(r, "Task completion")
+        self.assertContains(r, "Total score")
+        self.assertContains(r, "Keep AI score")
+        self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "16/24")
+        self.assertContains(self.client.get(reverse("teacher_student", args=[self.s1.pk])), "Organisation")
+        self.client.force_login(self.s1)
+        self.assertContains(self.client.get(reverse("student_dashboard")), "67%")
+        # teacher override on a 0-6 scale
+        self.client.force_login(self.teacher)
+        self.client.post(sub.get_absolute_url(), {"t_ta": "5.0", "t_cc": "", "t_lr": "", "t_gra": "", "teacher_comment": ""})
+        sub.refresh_from_db()
+        self.assertEqual(sub.overall, 17.0)
+
+    def test_general_scheme_whole_points(self):
+        sub = Submission.objects.create(task=self.topic, student=self.s2, essay="My city is...", word_count=110)
+        ai.apply_result(sub, ai.validate_result(dict(GEN), "general"))
+        sub.refresh_from_db()
+        self.assertEqual(sub.ai_lr, Decimal("3"))
+        self.assertEqual(sub.overall_display, "13/20")
+
+    def test_wrong_scheme_rejected(self):
+        with self.assertRaises(ValueError):
+            ai.validate_result(dict(ML), "ielts")
+
+    def test_rubric_and_schema_per_scheme(self):
+        self.assertIn("task_completion", ai.schema_for("multilevel")["required"])
+        self.assertIn("communicative_achievement", ai.schema_for("general")["properties"])
+        self.assertIn("0 to 6", ai.rubric_for("multilevel"))
+
+    def test_task_form_blocks_wrong_group(self):
+        self.client.force_login(self.teacher)
+        r = self.client.post(reverse("task_new"), {
+            "task_type": 2, "number": 1, "title": "Essay", "question": "Q", "groups": [self.ml.pk],
+            "is_published": "on"})
+        self.assertContains(r, "doesn&#x27;t suit MULTI1")
+        r = self.client.post(reverse("task_new"), {
+            "task_type": 3, "number": 2, "title": "Letter to a friend", "question": "Q", "groups": [self.ml.pk],
+            "is_published": "on"})
+        self.assertEqual(r.status_code, 302)
+
+    def test_pending_json_has_scheme(self):
+        Submission.objects.create(task=self.letter, student=self.s1, essay="Dear Sir", word_count=2,
+                                  status=Submission.FAILED)
+        self.client.force_login(self.teacher)
+        d = self.client.get(reverse("pending_marking")).json()
+        self.assertEqual(d["pending"][0]["marking_scheme"], "multilevel")
+        self.assertIn("multilevel", d["rubrics"])
+
+    def test_group_type_on_create(self):
+        self.client.force_login(self.teacher)
+        self.client.post(reverse("teacher_dashboard"), {"name": "PRE1", "course": "preielts"})
+        self.assertEqual(ClassGroup.objects.get(name="PRE1").course, "preielts")

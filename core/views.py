@@ -1,3 +1,4 @@
+import json
 import re
 from collections import Counter
 from functools import wraps
@@ -13,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import ai
+from . import ai, schemes
 from .forms import (AddStudentForm, GroupForm, JoinGroupForm, SetPasswordForm, OverrideForm, StudentSignupForm,
                     SubmissionForm, TaskForm)
 from .models import CRIT_KEYS, ClassGroup, Submission, Task, User
@@ -57,18 +58,33 @@ def student_tasks(user):
 
 
 def progress_points(subs):
-    """Chart data: one point per marked first draft, oldest first."""
+    """Chart data: one point per marked first draft, oldest first.
+
+    IELTS-only work is charted in bands (0-9). If any other kind of homework is
+    included, everything is charted as a percentage so the lines can be compared.
+    """
+    subs = [s for s in sorted(subs, key=lambda s: s.submitted_at) if not s.is_rewrite and s.overall is not None]
+    as_band = all(s.is_ielts for s in subs)
     pts = []
-    for s in sorted(subs, key=lambda s: s.submitted_at):
-        if s.is_rewrite or s.overall is None:
-            continue
+    for s in subs:
+        mx = s.scheme["max"]
+        crit = {k: (float(s.band(k)) if as_band else round(float(s.band(k)) / mx * 100)) for k in CRIT_KEYS}
         pts.append({
             "label": s.task.short_label,
             "date": timezone.localtime(s.submitted_at).strftime("%d %b"),
-            "overall": s.overall,
-            **{k: float(s.band(k)) for k in CRIT_KEYS},
+            "overall": s.overall if as_band else s.percent,
+            **crit,
         })
     return pts
+
+
+def chart_names(subs):
+    """Legend names for the four criteria lines: the scheme's names if all work uses one scheme."""
+    keys = {s.task.scheme_key for s in subs}
+    sc = schemes.scheme(keys.pop()) if len(keys) == 1 else None
+    if sc:
+        return sc["short"]
+    return {"ta": "Criterion 1 (task)", "cc": "Criterion 2", "lr": "Criterion 3", "gra": "Criterion 4"}
 
 
 def error_counts(subs, limit=8):
@@ -87,33 +103,43 @@ def build_register(students, tasks, subs):
     for s in sorted(subs, key=lambda s: s.submitted_at):
         bucket = rewrite if s.is_rewrite else first
         bucket[(s.student_id, s.task_id)] = s
+    as_band = all(t.scheme_key == schemes.IELTS for t in tasks)
+
+    def value(x):  # bands for IELTS-only groups, otherwise percentages
+        if x is None or x.overall is None:
+            return None
+        return x.overall if as_band else x.percent
+
     rows = []
     for st in students:
         cells, overalls = [], []
         for t in tasks:
             s = first.get((st.id, t.id))
             r = rewrite.get((st.id, t.id))
-            band = s.overall if s else None
+            band = value(s)
             if band is not None:
                 overalls.append(band)
-            delta = (r.overall - band) if (r and band is not None and r.overall is not None) else None
-            cells.append({"sub": s, "band": band, "delta": delta, "pending": bool(s and s.status != Submission.MARKED)})
+            delta = (value(r) - band) if (band is not None and value(r) is not None) else None
+            cells.append({"sub": s, "band": band, "text": s.overall_display if s else "",
+                          "pct": s.percent if s else None, "delta": delta, "unit": "" if as_band else "%",
+                          "pending": bool(s and s.status != Submission.MARKED)})
         latest = [s for s in subs if s.student_id == st.id and not s.is_rewrite and s.cefr]
         latest.sort(key=lambda s: s.submitted_at)
         rows.append({
             "student": st,
             "cells": cells,
             "change": overalls[-1] - overalls[0] if len(overalls) > 1 else None,
+            "unit": "" if as_band else "%",
             "level": latest[-1].cefr if latest else "",
         })
     return rows
 
 
-def band_style(band):
-    """Shade a register cell from pale (band 4) to deep blue (band 9), like the old markbook."""
-    if band is None:
+def band_style(percent):
+    """Shade a register cell from pale (about band 4, 45%) to deep blue (band 9, 100%)."""
+    if percent is None:
         return ""
-    t = max(0.0, min(1.0, (float(band) - 4) / 5))
+    t = max(0.0, min(1.0, (float(percent) - 45) / 55))
     return f"background:color-mix(in srgb,var(--blue) {round(12 + t * 78)}%,var(--bg));color:{'#fff' if t > .5 else 'var(--ink)'}"
 
 
@@ -158,7 +184,7 @@ def submission_detail(request, pk):
     if user.is_teacher and request.method == "POST" and "marking_json" in request.POST:
         import json
         try:
-            data = ai.validate_result(json.loads(request.POST["marking_json"]))
+            data = ai.validate_result(json.loads(request.POST["marking_json"]), sub.task.scheme_key)
             ai.apply_result(sub, data)
             messages.success(request, "Marking saved. The student can see it now.")
         except (ValueError, KeyError, TypeError) as exc:
@@ -217,7 +243,14 @@ def student_dashboard(request):
     marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
     points = progress_points(marked)
     firsts = [p["overall"] for p in points]
+    as_band = all(s.is_ielts for s in marked)
+    fmt = (lambda v: f"{v:.1f}") if as_band else (lambda v: f"{v:.0f}%")
+    change = firsts[-1] - firsts[0] if len(firsts) > 1 else None
     return render(request, "core/student/dashboard.html", {
+        "latest_display": fmt(firsts[-1]) if firsts else "–",
+        "change_display": ("+" if change > 0 else "") + fmt(change) if change is not None else "–",
+        "chart_names_json": json.dumps(chart_names([s for s in marked if not s.is_rewrite])),
+        "is_percent": not as_band,
         "join_form": join_form,
         "groups": user.class_groups.all(),
         "task_rows": task_rows,
@@ -279,7 +312,8 @@ def teacher_dashboard(request):
     marked_firsts = [s for s in subs if not s.is_rewrite and s.overall is not None]
     latest = {}
     for s in sorted(marked_firsts, key=lambda s: s.submitted_at):
-        latest[s.student_id] = s.overall
+        if s.is_ielts:
+            latest[s.student_id] = s.overall
     art = [s.article_use for s in subs if s.article_use is not None]
     return render(request, "core/teacher/dashboard.html", {
         "group_form": group_form,
@@ -337,27 +371,35 @@ def teacher_group(request, pk):
     rows = build_register(students, tasks, subs)
     for r in rows:
         for c in r["cells"]:
-            c["style"] = band_style(c["band"])
+            c["style"] = band_style(c["pct"])
 
-    # Group average per task (first drafts)
+    firsts = [s for s in subs if not s.is_rewrite and s.overall is not None]
+    as_band = all(s.is_ielts for s in firsts)
+    # Group average per task (first drafts): bands for IELTS, otherwise percentages
     task_avgs = []
     for t in tasks:
-        vals = [s.overall for s in subs if s.task_id == t.id and not s.is_rewrite and s.overall is not None]
+        vals = [(s.overall if as_band else s.percent) for s in firsts if s.task_id == t.id]
         if vals:
             task_avgs.append({"label": t.short_label, "overall": round(sum(vals) / len(vals), 2), "n": len(vals)})
     crit = []
-    firsts = [s for s in subs if not s.is_rewrite and s.overall is not None]
-    names = {"ta": "TA / TR", "cc": "Coherence", "lr": "Vocabulary", "gra": "Grammar"}
+    names = chart_names(firsts)
+    one_scheme = len({s.task.scheme_key for s in firsts}) == 1
     for k in CRIT_KEYS:
-        vals = [float(s.band(k)) for s in firsts]
-        if vals:
-            avg = sum(vals) / len(vals)
-            crit.append({"name": names[k], "count": f"{avg:.1f}", "pct": round(avg / 9 * 100), "v": avg})
+        pcts = [float(s.band(k)) / s.scheme["max"] * 100 for s in firsts]
+        if pcts:
+            avg = sum(pcts) / len(pcts)
+            if one_scheme:
+                mx = firsts[0].scheme["max"]
+                shown = f"{avg * mx / 100:.1f}" + ("" if as_band else f"/{mx}")
+            else:
+                shown = f"{avg:.0f}%"
+            crit.append({"name": names[k], "count": shown, "pct": round(avg), "v": avg})
     crit.sort(key=lambda c: c["v"])
     join_url = request.build_absolute_uri(f"/signup/?code={group.join_code}")
     return render(request, "core/teacher/group.html", {
         "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
         "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
+        "is_percent": not as_band, "scheme_names": sorted({s.task.scheme["name"] for s in firsts}),
         "rename_form": GroupForm(instance=group), "add_form": add_form, "students": students,
     })
 
@@ -386,6 +428,8 @@ def teacher_student(request, pk):
     marked = [s for s in subs if s.overall is not None]
     return render(request, "core/teacher/student.html", {
         "student": student, "subs": subs, "points": progress_points(marked),
+        "chart_names_json": json.dumps(chart_names([s for s in marked if not s.is_rewrite])),
+        "is_percent": not all(s.is_ielts for s in marked),
         "errors": error_counts([s for s in marked if not s.is_rewrite]),
         "groups": student.class_groups.all(),
         "target_choices": [f"{b / 2:.1f}" for b in range(18, 7, -1)],
@@ -464,10 +508,13 @@ def pending_marking(request):
         t = s.task
         out.append({
             "id": s.pk, "url": request.build_absolute_uri(s.get_absolute_url()),
-            "student": s.student.display_name, "task_type": t.task_type, "min_words": t.min_words,
+            "student": s.student.display_name, "task_type": t.task_type, "kind": t.kind["label"],
+            "marking_scheme": t.scheme_key, "criteria_json_keys": [j for _k, j, _n in t.scheme["criteria"]],
+            "score_max": t.scheme["max"], "score_step": t.scheme["step"], "min_words": t.min_words,
             "title": t.title, "question": t.question,
             "image_url": request.build_absolute_uri(t.image.url) if t.image else "",
             "article": t.article, "target_language": t.target_language,
             "is_rewrite": s.is_rewrite, "word_count": s.word_count, "essay": s.essay,
         })
-    return JsonResponse({"pending": out, "error_types": ai.ERROR_TYPES, "cefr_levels": ai.CEFR_LEVELS})
+    rubrics = {k: ai.rubric_for(k) for k in {p["marking_scheme"] for p in out}}
+    return JsonResponse({"pending": out, "rubrics": rubrics, "error_types": ai.ERROR_TYPES, "cefr_levels": ai.CEFR_LEVELS})

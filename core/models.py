@@ -6,6 +6,8 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.urls import reverse
 
+from . import schemes as sch
+
 CRITERIA = [
     ("ta", "Task Achievement / Response"),
     ("cc", "Coherence & Cohesion"),
@@ -60,6 +62,8 @@ def new_join_code():
 
 class ClassGroup(models.Model):
     name = models.CharField(max_length=100)
+    course = models.CharField("Group type", max_length=12, choices=sch.COURSE_CHOICES, default="ielts",
+                              help_text="Decides which homework types and marking criteria fit this group.")
     join_code = models.CharField(max_length=8, unique=True, default=new_join_code)
     teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="teaching_groups")
     students = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="class_groups", blank=True)
@@ -77,10 +81,12 @@ class ClassGroup(models.Model):
 
 class Task(models.Model):
     TASK1, TASK2 = 1, 2
-    TYPE_CHOICES = [(TASK1, "Task 1 (report, 150 words)"), (TASK2, "Task 2 (essay, 250 words)")]
 
-    task_type = models.PositiveSmallIntegerField(choices=TYPE_CHOICES, default=TASK2)
-    number = models.PositiveSmallIntegerField(default=1, help_text="Homework number within its task type, 1 to 6.")
+    task_type = models.PositiveSmallIntegerField("Type of homework", choices=sch.KIND_CHOICES, default=TASK2,
+                                                 help_text="This also decides the marking criteria.")
+    number = models.PositiveSmallIntegerField(default=1, help_text="Homework number within its type, e.g. 1, 2, 3...")
+    word_min = models.PositiveSmallIntegerField("Minimum words", null=True, blank=True,
+                                                help_text="Leave empty for the usual length of this type.")
     title = models.CharField(max_length=200)
     question = models.TextField(help_text="The exam question exactly as students should see it.")
     image = models.ImageField(upload_to="task_images/", blank=True, help_text="Chart, graph, map or diagram for Task 1.")
@@ -98,12 +104,24 @@ class Task(models.Model):
         return f"{self.short_label} {self.title}"
 
     @property
+    def kind(self):
+        return sch.KINDS.get(self.task_type, sch.KINDS[2])
+
+    @property
+    def scheme_key(self):
+        return self.kind["scheme"]
+
+    @property
+    def scheme(self):
+        return sch.scheme(self.scheme_key)
+
+    @property
     def short_label(self):
-        return f"T{self.task_type}·{self.number}"
+        return f"{self.kind['prefix']}·{self.number}"
 
     @property
     def min_words(self):
-        return 150 if self.task_type == self.TASK1 else 250
+        return self.word_min or self.kind["words"]
 
 
 class Submission(models.Model):
@@ -152,20 +170,50 @@ class Submission(models.Model):
         return t if t is not None else getattr(self, f"ai_{key}")
 
     @property
+    def scheme(self):
+        return self.task.scheme
+
+    @property
+    def is_ielts(self):
+        return self.task.scheme_key == sch.IELTS
+
+    @property
     def bands(self):
+        sc = self.scheme
         return [
-            {"key": k, "name": n, "band": self.band(k), "ai": getattr(self, f"ai_{k}"),
+            {"key": k, "name": n, "band": self.band(k), "ai": getattr(self, f"ai_{k}"), "max": sc["max"],
              "overridden": getattr(self, f"t_{k}") is not None,
              "comment": (self.feedback.get("criteria") or {}).get(k, "")}
-            for k, n in CRITERIA
+            for k, _json, n in sc["criteria"]
         ]
 
     @property
     def overall(self):
+        """IELTS: the overall band. Other schemes: the total of the four scores."""
         vals = [self.band(k) for k in CRIT_KEYS]
         if any(v is None for v in vals):
             return None
-        return ielts_round(sum(Decimal(v) for v in vals) / 4)
+        if self.is_ielts:
+            return ielts_round(sum(Decimal(v) for v in vals) / 4)
+        return float(sum(Decimal(v) for v in vals))
+
+    @property
+    def max_total(self):
+        return 9 if self.is_ielts else self.scheme["max"] * 4
+
+    @property
+    def percent(self):
+        o = self.overall
+        return None if o is None else round(o / self.max_total * 100)
+
+    @property
+    def overall_display(self):
+        o = self.overall
+        if o is None:
+            return "–"
+        if self.is_ielts:
+            return f"{o:.1f}"
+        return f"{o:g}/{self.max_total:g}"
 
     @property
     def is_overridden(self):

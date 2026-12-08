@@ -2,7 +2,7 @@
 {% block title %}{{ group.name }}{% endblock %}
 {% block content %}
 <p class="small"><a href="{% url 'teacher_dashboard' %}">← Overview</a></p>
-<h2>{{ group.name }}</h2>
+<h2>{{ group.name }} <span class="tag">{{ group.get_course_display }}</span></h2>
 <div class="card">
   <h3 style="margin-top:0">Add a student</h3>
   <p class="small mute" style="margin:0 0 10px">Create the account here, then send the student the username and password shown after you click Create.</p>
@@ -30,7 +30,7 @@
 {% else %}<div class="empty">No students yet. Add them with the form above.</div>{% endif %}
 
 <h2 style="margin-top:28px">Register</h2>
-<p class="mute small">Overall band for each homework (first drafts). A small green number shows how much a rewrite changed the band. Click a student for their progress.</p>
+<p class="mute small">Result for each homework (first drafts): the band for IELTS work, the score for other work. A small green number shows how much a rewrite changed it. Click a student for their progress.</p>
 {% if not tasks %}<div class="empty">No homework is assigned to this group yet. <a href="{% url 'task_new' %}">Post a task</a> and tick this group.</div>
 {% elif not rows %}<div class="empty">No students yet. Add them with the form above.</div>
 {% else %}
@@ -40,9 +40,9 @@
   {% for r in rows %}
     <tr class="r">
       <td><a href="{% url 'teacher_student' r.student.pk %}"><b>{{ r.student.display_name }}</b></a></td>
-      {% for c in r.cells %}<td class="c">{% if c.sub %}<a href="{% url 'submission_detail' c.sub.pk %}" style="text-decoration:none">{% if c.band is not None %}<span class="cell" style="{{ c.style }}">{{ c.band|band }}</span>{% else %}<span class="cell" title="Being marked or waiting for you">…</span>{% endif %}</a>{% if c.delta is not None %}<span class="rw" title="Rewrite">{{ c.delta|signed }}</span>{% endif %}{% else %}<span class="cell e">·</span>{% endif %}</td>{% endfor %}
+      {% for c in r.cells %}<td class="c">{% if c.sub %}<a href="{% url 'submission_detail' c.sub.pk %}" style="text-decoration:none">{% if c.band is not None %}<span class="cell" style="{{ c.style }}{% if c.unit %};width:auto;padding:6px 6px{% endif %}">{{ c.text }}</span>{% else %}<span class="cell" title="Being marked or waiting for you">…</span>{% endif %}</a>{% if c.delta is not None %}<span class="rw" title="Rewrite">{% if c.unit %}{% if c.delta > 0 %}+{% endif %}{{ c.delta|floatformat:0 }}%{% else %}{{ c.delta|signed }}{% endif %}</span>{% endif %}{% else %}<span class="cell e">·</span>{% endif %}</td>{% endfor %}
       <td class="c sep">{{ r.level|default:"–" }}</td>
-      <td class="num {% if r.change > 0 %}up{% elif r.change < 0 %}down{% endif %}">{{ r.change|signed }}</td>
+      <td class="num {% if r.change > 0 %}up{% elif r.change < 0 %}down{% endif %}">{% if r.unit and r.change is not None %}{% if r.change > 0 %}+{% endif %}{{ r.change|floatformat:0 }}%{% else %}{{ r.change|signed }}{% endif %}</td>
       <td class="num">{{ r.student.target_band|band }}</td>
       <td><form method="post" class="inline" onsubmit="return confirm('Remove {{ r.student.display_name|escapejs }} from this group? Their work is kept.')">{% csrf_token %}<button class="ghost small" name="remove" value="{{ r.student.pk }}" style="min-height:32px;padding:2px 8px">Remove</button></form></td>
     </tr>
@@ -54,21 +54,21 @@
 <h2 style="margin-top:34px">Group progress</h2>
 <div class="split">
   <section>
-    <h3>Average overall band by homework</h3>
+    <h3>Average result by homework</h3>
     {{ task_avgs|json_script:"gpts" }}
-    <div class="fig" data-chart="gpts" data-series="overall"></div>
+    <div class="fig" data-chart="gpts" data-series="overall"{% if is_percent %} data-percent="1"{% endif %}></div>{% if is_percent %}<p class="small mute">Shown as a percentage of the maximum score.</p>{% endif %}
   </section>
   <aside>
-    <h3>Average band by criterion, weakest first</h3>
+    <h3>Average score by criterion, weakest first</h3>
     {% if crit %}{% for e in crit %}<div class="bar b"><span>{{ e.name }}</span><div><i style="width:{{ e.pct }}%"></i></div><b>{{ e.count }}</b></div>{% endfor %}{% else %}<p class="mute small">Nothing yet.</p>{% endif %}
     <h3 style="margin-top:22px">Most common errors</h3>
     {% include "core/_errors.html" %}
   </aside>
 </div>
 
-<details style="margin-top:30px"><summary>Rename group</summary>
+<details style="margin-top:30px"><summary>Rename group or change its type</summary>
   <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:460px">{% csrf_token %}
-    <div style="flex:1">{{ rename_form.name }}</div><button name="rename" value="1">Save</button>
+    <div style="flex:1">{{ rename_form.name }}</div><div style="flex:1">{{ rename_form.course }}</div><button name="rename" value="1">Save</button>
   </form>
 </details>
 <details style="margin-top:14px"><summary>Delete group</summary>

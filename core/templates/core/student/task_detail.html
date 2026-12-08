@@ -38,7 +38,7 @@
   <h3 style="margin-top:18px">Your submissions</h3>
   {% for s in mine %}
     <p style="margin:6px 0"><a href="{% url 'submission_detail' s.pk %}">{% if s.is_rewrite %}Rewrite{% else %}First draft{% endif %}, {{ s.submitted_at|date:"d M H:i" }}</a>
-    <span class="small mute"> · {{ s.get_status_display }}{% if s.overall is not None %} · {{ s.overall|band }}{% endif %}</span></p>
+    <span class="small mute"> · {{ s.get_status_display }}{% if s.overall is not None %} · {{ s.overall_display }}{% endif %}</span></p>
   {% endfor %}
   {% endif %}
 </aside>

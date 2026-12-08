@@ -4,7 +4,7 @@
 <div class="stats">
   <div class="stat"><b>{{ n_students }}</b>students</div>
   <div class="stat"><b>{{ n_subs }}</b>pieces submitted</div>
-  <div class="stat"><b>{{ class_avg|band }}</b>class average, latest band</div>
+  <div class="stat"><b>{{ class_avg|band }}</b>IELTS average, latest band</div>
   <div class="stat"><b>{{ art_avg|default:"–" }}</b>average article use (of 10)</div>
   <div class="stat"><b>{{ n_tasks }}</b>homework tasks</div>
 </div>
@@ -16,7 +16,7 @@
   <table>
     <thead><tr><th>Group</th><th>Join code</th><th class="num">Students</th></tr></thead>
     <tbody>{% for g in groups %}
-      <tr><td><a href="{% url 'teacher_group' g.pk %}"><b>{{ g.name }}</b></a></td><td><code>{{ g.join_code }}</code></td><td class="num">{{ g.students.all|length }}</td></tr>
+      <tr><td><a href="{% url 'teacher_group' g.pk %}"><b>{{ g.name }}</b></a> <span class="small mute">{{ g.get_course_display }}</span></td><td><code>{{ g.join_code }}</code></td><td class="num">{{ g.students.all|length }}</td></tr>
     {% endfor %}</tbody>
   </table>
   {% else %}<div class="empty">No groups yet. Create your first group below, then give students its code.</div>{% endif %}
@@ -24,6 +24,7 @@
   <h3 style="margin-top:22px">Create a group</h3>
   <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:460px">{% csrf_token %}
     <div style="flex:1">{{ group_form.name.errors }}<label for="id_name">Group name</label>{{ group_form.name }}</div>
+    <div style="flex:1"><label for="id_course">Group type</label>{{ group_form.course }}</div>
     <button>Create</button>
   </form>
 
@@ -37,7 +38,7 @@
         <td><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title|truncatechars:28 }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}</td>
         <td class="small">{{ s.submitted_at|date:"d M H:i" }}</td>
         <td class="small">{% if s.status == 'failed' %}<span class="tag wait">Needs you</span>{% else %}{{ s.get_status_display }}{% endif %}{% if s.is_overridden %} · checked{% endif %}</td>
-        <td class="num">{% if s.overall is not None %}<span class="cell" style="{{ s.overall|shade }}">{{ s.overall|band }}</span>{% else %}–{% endif %}</td>
+        <td class="num">{% if s.overall is not None %}<span class="cell" style="{{ s.percent|shade }}">{{ s.overall_display }}</span>{% else %}–{% endif %}</td>
       </tr>
     {% endfor %}</tbody>
   </table></div>

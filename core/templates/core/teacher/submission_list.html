@@ -18,7 +18,7 @@
       <td class="small">{{ s.submitted_at|date:"d M H:i" }}</td>
       <td>{{ s.word_count }}</td>
       <td class="small">{% if s.status == 'failed' %}<span class="tag wait">Needs you</span>{% else %}{{ s.get_status_display }}{% endif %}{% if s.is_overridden %} · checked{% endif %}</td>
-      <td class="num">{% if s.overall is not None %}<span class="cell" style="{{ s.overall|shade }}">{{ s.overall|band }}</span>{% else %}–{% endif %}</td>
+      <td class="num">{% if s.overall is not None %}<span class="cell" style="{{ s.percent|shade }}">{{ s.overall_display }}</span>{% else %}–{% endif %}</td>
     </tr>
   {% endfor %}</tbody>
 </table></div>

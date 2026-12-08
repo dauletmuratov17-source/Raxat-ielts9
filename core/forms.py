@@ -1,5 +1,7 @@
 from django import forms
 
+from . import schemes as sch
+
 from .models import ClassGroup, Submission, Task, User
 
 
@@ -108,14 +110,14 @@ class JoinGroupForm(forms.Form):
 class GroupForm(forms.ModelForm):
     class Meta:
         model = ClassGroup
-        fields = ["name"]
+        fields = ["name", "course"]
         labels = {"name": "Group name"}
 
 
 class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
-        fields = ["task_type", "number", "title", "question", "image", "article",
+        fields = ["task_type", "number", "title", "question", "image", "word_min", "article",
                   "target_language", "groups", "due_date", "is_published"]
         widgets = {
             "question": forms.Textarea(attrs={"rows": 5}),
@@ -130,6 +132,24 @@ class TaskForm(forms.ModelForm):
         if teacher is not None and not teacher.is_superuser:
             self.fields["groups"].queryset = ClassGroup.objects.filter(teacher=teacher)
         self.fields["groups"].help_text = "Which groups get this task."
+        self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
+        self.fields["task_type"].help_text = (
+            "This also decides the marking criteria: IELTS tasks are marked with IELTS bands, "
+            "Multi-level tasks with the Multi-level criteria, and General English / Pre-IELTS "
+            "writing with the General English criteria.")
+
+    def clean(self):
+        data = super().clean()
+        kind = data.get("task_type")
+        groups = data.get("groups") or []
+        if kind in sch.KINDS:
+            scheme_key = sch.KINDS[kind]["scheme"]
+            wrong = [g for g in groups if scheme_key not in sch.COURSE_SCHEMES.get(g.course, {scheme_key})]
+            if wrong:
+                names = ", ".join(f"{g.name} ({g.get_course_display()})" for g in wrong)
+                self.add_error("groups", f"This type of homework doesn't suit {names}. "
+                                         f"Choose a homework type for that group, or untick it.")
+        return data
 
 
 class SubmissionForm(forms.Form):
@@ -153,6 +173,12 @@ class OverrideForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        sc = self.instance.task.scheme
+        n = int(sc["max"] / sc["step"])
+        choices = [("", "Keep AI score")] + [(f"{i * sc['step']:.1f}", f"{i * sc['step']:g}") for i in range(n, -1, -1)]
+        for (k, _j, name) in sc["criteria"]:
+            self.fields[f"t_{k}"].choices = choices
+            self.fields[f"t_{k}"].label = f"{name} (0–{sc['max']})"
         for k in ("t_ta", "t_cc", "t_lr", "t_gra"):
             v = getattr(self.instance, k)
             if v is not None:

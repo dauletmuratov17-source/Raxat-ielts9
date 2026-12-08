@@ -5,8 +5,8 @@
 
 <div class="stats">
   <div class="stat"><b>{{ done }}/{{ task_rows|length }}</b>homework done</div>
-  <div class="stat"><b>{{ latest_band|band }}</b>latest band</div>
-  <div class="stat"><b class="{% if change > 0 %}up{% elif change < 0 %}down{% endif %}">{{ change|signed }}</b>change since first piece</div>
+  <div class="stat"><b>{{ latest_display }}</b>latest result</div>
+  <div class="stat"><b>{{ change_display }}</b>change since first piece</div>
   <div class="stat"><b>{{ user.target_band|band }}</b>target band</div>
 </div>
 
@@ -39,7 +39,7 @@
           {% elif r.latest.status == 'failed' %}With your teacher
           {% else %}Marked{% if r.count > 1 %} · rewrite sent{% endif %}{% endif %}
         </td>
-        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{% url 'submission_detail' r.first.pk %}"><span class="cell" style="{{ r.first.overall|shade }}">{{ r.first.overall|band }}</span></a>{% else %}–{% endif %}</td>
+        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{% url 'submission_detail' r.first.pk %}"><span class="cell" style="{{ r.first.percent|shade }}">{{ r.first.overall_display }}</span></a>{% else %}–{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -49,9 +49,9 @@
   {% endif %}
 
   <h2 style="margin-top:32px">My progress</h2>
-  <p class="mute small">Overall band and the four criteria for each first draft.</p>
+  <p class="mute small">Your overall result and the four criteria for each first draft{% if is_percent %}, as a percentage of the maximum score{% endif %}.</p>
   {{ points|json_script:"pts" }}
-  <div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"></div>
+  <div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"{% if is_percent %} data-percent="1"{% endif %} data-names="{{ chart_names_json }}"></div>
   <div class="legend"></div>
 </section>
 
@@ -62,7 +62,7 @@
   <h3 style="margin-top:28px">Recent submissions</h3>
   {% for s in recent %}
     <p style="margin:6px 0"><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}<br>
-    <span class="small mute">{{ s.submitted_at|date:"d M, H:i" }} · {{ s.get_status_display }}{% if s.overall is not None %} · band {{ s.overall|band }}{% endif %}</span></p>
+    <span class="small mute">{{ s.submitted_at|date:"d M, H:i" }} · {{ s.get_status_display }}{% if s.overall is not None %} · {{ s.overall_display }}{% endif %}</span></p>
   {% empty %}<p class="mute small">Nothing yet.</p>{% endfor %}
 
   {% if groups %}
