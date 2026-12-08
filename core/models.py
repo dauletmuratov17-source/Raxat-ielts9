@@ -1,3 +1,4 @@
+import math
 import secrets
 from decimal import Decimal
 
@@ -205,9 +206,18 @@ class Submission(models.Model):
         return [
             {"key": k, "name": n, "band": self.band(k), "ai": getattr(self, f"ai_{k}"), "max": sc["max"],
              "overridden": getattr(self, f"t_{k}") is not None,
-             "comment": (self.feedback.get("criteria") or {}).get(k, "")}
+             "comment": (self.feedback.get("criteria") or {}).get(k, ""),
+             "next": (self.feedback.get("next_band") or {}).get(k, ""),
+             "target": self._next_level(self.band(k), sc)}
             for k, _json, n in sc["criteria"]
         ]
+
+    @staticmethod
+    def _next_level(v, sc):
+        if v is None:
+            return None
+        nxt = math.floor(float(v)) + 1
+        return f"{min(nxt, sc['max']):g}"
 
     @property
     def overall(self):

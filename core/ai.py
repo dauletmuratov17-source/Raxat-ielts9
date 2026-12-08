@@ -54,6 +54,27 @@ COMMON = """
 7. SUMMARY AND NEXT STEPS: two or three sentences on the main strength and the main
    weakness, then two or three concrete things to practise before the next homework.
 
+8. NEXT LEVEL: for each criterion, in "next_band_step", ONE concrete action that would lift
+   that score to the next level, tied to this answer (e.g. "To reach 7 in Coherence, give each
+   body paragraph one clear topic sentence; your second paragraph mixes two ideas.").
+
+9. STRENGTHS: one to three real things the student did well, each quoting their own words.
+
+10. WORD UPGRADES: four to six of the student's own plain words or phrases with a stronger,
+   natural alternative that fits the same sentence.
+
+11. SENTENCE BY SENTENCE: split the answer into its sentences, in order, copying each sentence
+   exactly. Mark each "good" (accurate and effective), "ok" (acceptable) or "problem" (has an
+   error or is unclear), with a short note for every "good" and "problem" sentence.
+
+12. MODEL ANSWER: rewrite the student's own answer as a strong version about one level higher
+   (for IELTS, band 7-8). Keep their ideas, their structure and the same part of the task they
+   were asked to write (e.g. only the introduction and overview if that was the homework).
+
+13. MINI EXERCISE: three to five quick multiple-choice questions practising the student's most
+   frequent mistake type. Each has a sentence with a gap or a choice, three options, the
+   correct option copied exactly, and a one-line explanation. Use new sentences, not theirs.
+
 Write all feedback in clear, simple English that a B1-B2 learner can understand,
 addressed to the student as "you"."""
 
@@ -92,8 +113,9 @@ def _correction_list():
 def _criterion():
     return {
         "type": "object",
-        "properties": {"band": {"type": "number"}, "comment": {"type": "string"}},
-        "required": ["band", "comment"],
+        "properties": {"band": {"type": "number"}, "comment": {"type": "string"},
+                       "next_band_step": {"type": "string"}},
+        "required": ["band", "comment", "next_band_step"],
         "additionalProperties": False,
     }
 
@@ -130,10 +152,35 @@ def schema_for(scheme_key):
             "cefr": {"type": "string", "enum": CEFR_LEVELS},
             "summary": {"type": "string"},
             "next_steps": {"type": "array", "items": {"type": "string"}},
+            "strengths": {"type": "array", "items": {"type": "string"}},
+            "sentences": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"text": {"type": "string"},
+                                   "verdict": {"type": "string", "enum": ["good", "ok", "problem"]},
+                                   "note": {"type": "string"}},
+                    "required": ["text", "verdict", "note"],
+                    "additionalProperties": False,
+                },
+            },
+            "model_answer": {"type": "string"},
+            "exercise": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"question": {"type": "string"},
+                                   "options": {"type": "array", "items": {"type": "string"}},
+                                   "answer": {"type": "string"}, "explanation": {"type": "string"}},
+                    "required": ["question", "options", "answer", "explanation"],
+                    "additionalProperties": False,
+                },
+            },
         },
         "required": keys + [
             "grammar_errors", "vocabulary_errors",
             "upgrades", "article", "cefr", "summary", "next_steps",
+            "strengths", "sentences", "model_answer", "exercise",
         ],
         "additionalProperties": False,
     }
@@ -207,11 +254,12 @@ def _call_claude(content, scheme_key=schemes.IELTS):
 def apply_result(sub, data):
     """Save Claude's JSON on the submission."""
     sc = sub.task.scheme
-    comments = {}
+    comments, steps = {}, {}
     for key, field, _name in sc["criteria"]:
         c = data[field]
         setattr(sub, f"ai_{key}", Decimal(str(snap(c.get("band", c.get("score")), sc))))
         comments[key] = c.get("comment", "")
+        steps[key] = c.get("next_band_step", "")
     art = data.get("article") or {}
     sub.article_use = max(0, min(10, int(art.get("score") or 0))) if sub.task.article else None
     sub.cefr = data.get("cefr", "")
@@ -223,6 +271,11 @@ def apply_result(sub, data):
         "article": art,
         "summary": data.get("summary", ""),
         "next_steps": data.get("next_steps", []),
+        "next_band": steps,
+        "strengths": data.get("strengths", []),
+        "sentences": data.get("sentences", []),
+        "model_answer": data.get("model_answer", ""),
+        "exercise": [q for q in data.get("exercise", []) if q.get("answer") in (q.get("options") or [])],
     }
     sub.status = Submission.MARKED
     sub.error = ""
@@ -269,7 +322,7 @@ def validate_result(data, scheme_key=schemes.IELTS):
         if not 0 <= b <= sc["max"]:
             raise ValueError(f"{field}: score must be between 0 and {sc['max']}.")
         c.setdefault("comment", "")
-    for k in ("grammar_errors", "vocabulary_errors", "upgrades", "next_steps"):
+    for k in ("grammar_errors", "vocabulary_errors", "upgrades", "next_steps", "strengths", "sentences", "exercise"):
         if not isinstance(data.get(k, []), list):
             raise ValueError(f"{k} must be a list.")
     return data

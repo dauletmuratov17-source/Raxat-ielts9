@@ -144,3 +144,32 @@ def compare(before, after):
     return {"rows": rows, "before": before.overall_display, "after": after.overall_display,
             "errors_before": len((before.feedback or {}).get("grammar") or []) + len((before.feedback or {}).get("vocab") or []),
             "errors_after": len((after.feedback or {}).get("grammar") or []) + len((after.feedback or {}).get("vocab") or [])}
+
+
+def per100(sub, part):
+    return len((sub.feedback or {}).get(part) or []) / max(sub.word_count or 0, 30) * 100
+
+
+def progress_line(sub):
+    """'Since your first homework ...' for a marked first draft, compared with the student's first one."""
+    if sub.overall is None or sub.is_rewrite:
+        return ""
+    from .models import Submission
+    first = (Submission.objects.filter(student=sub.student, is_rewrite=False, submitted_at__lt=sub.submitted_at,
+                                       task__task_type__in=_same_scheme_types(sub))
+             .exclude(feedback={}).order_by("submitted_at").select_related("task").first())
+    if not first or first.overall is None:
+        return ""
+    g0, g1 = per100(first, "grammar"), per100(sub, "grammar")
+    v0, v1 = per100(first, "vocab"), per100(sub, "vocab")
+    parts = [f"your result went from {first.overall_display} to {sub.overall_display}"]
+    if round(g0) != round(g1):
+        parts.append(f"grammar mistakes per 100 words went from {g0:.0f} to {g1:.0f}")
+    if round(v0) != round(v1):
+        parts.append(f"vocabulary mistakes per 100 words went from {v0:.0f} to {v1:.0f}")
+    label = f"Lesson {first.task.lesson}" if first.task.lesson else first.task.short_label
+    return f"Since your first homework ({label}), " + ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] + "."
+
+
+def _same_scheme_types(sub):
+    return [k for k, v in schemes.KINDS.items() if v["scheme"] == sub.task.scheme_key]

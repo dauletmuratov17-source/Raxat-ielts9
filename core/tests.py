@@ -559,3 +559,33 @@ class ImprovementTests(TestCase):
         self.assertEqual(r["Content-Type"], "application/javascript")
         self.client.force_login(self.s)
         self.assertContains(self.client.get(reverse("student_dashboard")), "manifest.webmanifest")
+
+
+RICH = dict(FAKE, **{
+    "task_achievement_or_response": {"band": 6, "comment": "Clear position.", "next_band_step": "Give a clear example in each body paragraph."},
+    "strengths": ["Your overview \"overall, coffee imports rose\" is clear."],
+    "sentences": [{"text": "Cities are big.", "verdict": "good", "note": "Clear topic sentence."},
+                  {"text": "Many people lives there.", "verdict": "problem", "note": "lives -> live (plural subject)."},
+                  {"text": "It is fine.", "verdict": "ok", "note": ""}],
+    "model_answer": "Cities are expanding rapidly, and millions of people now live in them.",
+    "exercise": [{"question": "There ___ many reasons.", "options": ["is", "are", "be"], "answer": "are", "explanation": "Plural subject."},
+                 {"question": "Bad question", "options": ["a", "b"], "answer": "c", "explanation": "dropped"}],
+})
+
+
+class RichFeedbackTests(ImprovementTests):
+    def test_rich_feedback_shows(self):
+        import copy
+        old = self.marked(task=self.task2)
+        old.submitted_at = old.submitted_at.replace(year=2025); old.save()
+        sub = Submission.objects.create(task=self.task, student=self.s, essay="Cities are big. Many people lives there.", word_count=120)
+        ai.apply_result(sub, ai.validate_result(copy.deepcopy(RICH), "ielts"))
+        self.client.force_login(self.s)
+        r = self.client.get(sub.get_absolute_url())
+        for text in ("What you did well", "To reach band 7:", "Give a clear example", 'class="s-problem"',
+                     "lives -&gt; live", "Model answer", "millions of people", "Mini exercise", "There ___ many reasons.",
+                     "Since your first homework"):
+            self.assertContains(r, text)
+        self.assertNotContains(r, "Bad question")
+        # old feedback without the new parts still renders
+        self.assertEqual(self.client.get(old.get_absolute_url()).status_code, 200)

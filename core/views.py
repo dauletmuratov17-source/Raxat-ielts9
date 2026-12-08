@@ -209,6 +209,7 @@ def submission_detail(request, pk):
                   .order_by("-submitted_at").first())
     return render(request, "core/submission_detail.html", {
         "fix": insights.fix_first(sub) if sub.overall is not None else [],
+        "progress_line": insights.progress_line(sub),
         "before": before, "cmp": insights.compare(before, sub) if before else None,
         "diff": insights.word_diff(before.essay, sub.essay) if before else "",
         "ai_on": ai.ai_enabled(),

@@ -27,6 +27,13 @@
 <p class="small mute">{% if sub.cefr %}General English level: <b>{{ sub.cefr }}</b>{% endif %}{% if sub.article_use is not None %} · Article use: <b>{{ sub.article_use }}/10</b>{% endif %}{% if sub.is_overridden %} · Checked by your teacher{% endif %}</p>
 {% endif %}
 
+{% if progress_line %}<p class="progline">📈 {{ progress_line }}</p>{% endif %}
+{% if fb.strengths %}
+<div class="good-box">
+  <h3>What you did well</h3>
+  <ul>{% for g in fb.strengths %}<li>{{ g }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
 {% if fix %}
 <div class="fixfirst">
   <h3>Fix these {{ fix|length }} thing{{ fix|length|pluralize }} first</h3>
@@ -62,7 +69,8 @@
 
   {% if fb.criteria %}
   <h3>Why these {% if sub.is_ielts %}bands{% else %}scores{% endif %}</h3>
-  {% for b in sub.bands %}{% if b.comment %}<p><b>{{ b.name }} ({% if sub.is_ielts %}{{ b.ai|band }}{% else %}{{ b.ai|floatformat:"-1" }}/{{ b.max }}{% endif %}).</b> {{ b.comment }}</p>{% endif %}{% endfor %}
+  {% for b in sub.bands %}{% if b.comment %}<p><b>{{ b.name }} ({% if sub.is_ielts %}{{ b.ai|band }}{% else %}{{ b.ai|floatformat:"-1" }}/{{ b.max }}{% endif %}).</b> {{ b.comment }}</p>
+  {% if b.next %}<p class="nextstep"><b>{% if sub.is_ielts %}To reach band {{ b.target }}:{% else %}To score higher:{% endif %}</b> {{ b.next }}</p>{% endif %}{% endif %}{% endfor %}
   {% endif %}
 
   {% if fb.grammar %}
@@ -79,6 +87,22 @@
   <ul>{% for u in fb.upgrades %}<li>{{ u.plain }} → <ins>{{ u.better }}</ins></li>{% endfor %}</ul>
   {% endif %}
 
+  {% if fb.exercise %}
+  <div class="card quiz" id="quiz">
+    <h3>Mini exercise</h3>
+    <p class="small mute">Practise your most common mistake. Choose an answer for each, then check.</p>
+    {% for q in fb.exercise %}<fieldset class="q" data-answer="{{ q.answer }}"><legend>{{ forloop.counter }}. {{ q.question }}</legend>
+      {% for o in q.options %}<label class="opt"><input type="radio" name="q{{ forloop.parentloop.counter }}" value="{{ o }}"> {{ o }}</label>{% endfor %}
+      <p class="small explain" hidden>{{ q.explanation }}</p></fieldset>{% endfor %}
+    <button type="button" id="check-quiz">Check answers</button> <span id="quiz-score" class="small"></span>
+  </div>
+  <script>document.getElementById('check-quiz').addEventListener('click',()=>{let ok=0,qs=document.querySelectorAll('#quiz .q');
+    qs.forEach(q=>{const c=q.querySelector('input:checked'),right=c&&c.value===q.dataset.answer;if(right)ok++;
+      q.classList.toggle('right',!!right);q.classList.toggle('wrong',!right);q.querySelector('.explain').hidden=false;
+      q.querySelectorAll('.opt').forEach(l=>l.classList.toggle('is-answer',l.querySelector('input').value===q.dataset.answer))});
+    document.getElementById('quiz-score').textContent=ok+' of '+qs.length+' correct'+(ok===qs.length?' 🎉':'')})</script>
+  {% endif %}
+
   {% if sub.task.article and fb.article %}
   <h3>Work with the homework article</h3>
   {% if fb.article.used %}<p class="small mute" style="margin-bottom:2px">You used</p><p>{% for w in fb.article.used %}<span class="chip">{{ w }}</span>{% endfor %}</p>{% endif %}
@@ -89,7 +113,18 @@
 
 <aside>
   <h3>{% if user.is_teacher %}The student's answer{% else %}Your answer{% endif %}</h3>
+  {% if fb.sentences %}
+  <div class="essay sents">{% for x in fb.sentences %}<span class="s-{{ x.verdict }}"{% if x.note %} data-n="{{ forloop.counter }}"{% endif %}>{{ x.text }}</span>{% if x.note and x.verdict != 'ok' %}<sup>{{ forloop.counter }}</sup>{% endif %} {% endfor %}</div>
+  <p class="small"><span class="key s-good">good sentence</span> <span class="key s-problem">needs work</span></p>
+  <ol class="small sent-notes">{% for x in fb.sentences %}{% if x.note and x.verdict != 'ok' %}<li value="{{ forloop.counter }}" class="n-{{ x.verdict }}">{{ x.note }}</li>{% endif %}{% endfor %}</ol>
+  <details class="small"><summary>Show my answer as I wrote it</summary><div class="essay">{{ sub.essay }}</div></details>
+  {% else %}
   <div class="essay">{{ sub.essay }}</div>
+  {% endif %}
+  {% if fb.model_answer %}
+  <details class="card model" style="margin-top:16px"><summary><b>Model answer</b> <span class="small mute">try the rewrite yourself first, then compare</span></summary>
+    <div class="essay">{{ fb.model_answer }}</div></details>
+  {% endif %}
 
   {% if others %}
   <h3 style="margin-top:18px">Other versions</h3>
