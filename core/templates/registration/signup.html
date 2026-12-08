@@ -1,12 +1,21 @@
 {% extends "core/base.html" %}
 {% block title %}Create your account{% endblock %}
+{% block bodyclass %}fx auth-page{% endblock %}
+{% block fx %}{% include "core/_fx.html" %}{% endblock %}
 {% block content %}
-<div class="narrow">
-  <h2>Create your student account</h2>
-  <form method="post" class="form">{% csrf_token %}
-    {{ form.as_p }}
-    <button>Create account</button>
-  </form>
-  <p class="mute" style="margin-top:20px">Already have an account? <a href="{% url 'login' %}">Log in</a>.</p>
+<div class="auth">
+  <div class="hero-copy">
+    <span class="tag">● Student account</span>
+    <h1>Your writing,<br><em>marked fast.</em></h1>
+    <p class="mute">Join your group, write your homework here, and watch your scores grow lesson by lesson.</p>
+  </div>
+  <div class="auth-card">
+    <h2>Create your account</h2>
+    <form method="post" class="form">{% csrf_token %}
+      {{ form.as_p }}
+      <button style="width:100%">Create account</button>
+    </form>
+    <p class="mute small" style="margin-top:14px">Already have an account? <a href="{% url 'login' %}">Log in</a>.</p>
+  </div>
 </div>
 {% endblock %}

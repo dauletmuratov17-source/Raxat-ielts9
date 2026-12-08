@@ -83,7 +83,7 @@
     <h3>Average score by criterion, weakest first</h3>
     {% if crit %}{% for e in crit %}<div class="bar b"><span>{{ e.name }}</span><div><i style="width:{{ e.pct }}%"></i></div><b>{{ e.count }}</b></div>{% endfor %}{% else %}<p class="mute small">Nothing yet.</p>{% endif %}
     <h3 style="margin-top:22px">Strengths and weaknesses</h3>
-    <p class="mute small">Group average in six areas{% if radar.latest %}: each student's first homework (dashed) against their latest (blue){% endif %}.</p>
+    <p class="mute small">Group average in six areas{% if radar.latest %}: each student's first homework (dashed) against their latest (lime){% endif %}.</p>
     {% include "core/_radar.html" %}
     <h3 style="margin-top:22px">Most common errors in this group</h3>
     {% include "core/_errors.html" %}

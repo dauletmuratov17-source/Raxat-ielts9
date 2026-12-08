@@ -327,10 +327,53 @@ th,td{border-bottom-color:var(--line)}
   main>*:nth-child(2){animation-delay:.05s}main>*:nth-child(3){animation-delay:.1s}
   main>*:nth-child(4){animation-delay:.15s}main>*:nth-child(n+5){animation-delay:.2s}
   @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-  @supports (animation-timeline:view()){
-    .card,.lesson-card,.lrow,.fig,.radar,.bands,.missing .card,table.stack tbody tr{
-      animation:reveal linear both;animation-timeline:view();animation-range:entry 0% entry 40%}
-    @keyframes reveal{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
-  }
 }
 @media (prefers-reduced-motion:reduce){.glow{animation:none}html{scroll-behavior:auto}}
+
+/* ---------- motion: gentle reveal everywhere, full effects on front pages ---------- */
+.rv-soft{opacity:0;transform:translateY(12px);transition:opacity .6s var(--ease) var(--d,0ms),transform .6s var(--ease) var(--d,0ms)}
+.rv{opacity:0;transform:translateY(28px) scale(.94);filter:blur(4px);
+  transition:opacity .8s var(--ease) var(--d,0ms),transform .9s var(--ease) var(--d,0ms),filter .8s var(--ease) var(--d,0ms)}
+.rv.in,.rv-soft.in{opacity:1;transform:none;filter:none}
+.fx .prog i,.fx .bar i{transform-origin:left;transform:scaleX(0);transition:transform 1.2s var(--ease) .25s}
+.fx .in .prog i,.fx .prog.in i,.fx .bar.in i,.fx .in .bar i{transform:scaleX(1)}
+.radar.in .first,.radar.in .latest{animation:grow 1.1s var(--ease) both}
+.radar.in .latest{animation-delay:.25s}
+.radar .first,.radar .latest{transform-box:view-box;transform-origin:50% 50%}
+@keyframes grow{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+
+/* effects layer (front pages only) */
+.fx-layer{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.fx .glow{display:none}
+.fx-blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;will-change:transform}
+.fx-blob.b1{width:46vw;height:46vw;left:48%;top:-12%;background:radial-gradient(circle,rgba(200,245,60,.55),transparent 65%);animation:blob1 22s ease-in-out infinite alternate}
+.fx-blob.b2{width:38vw;height:38vw;left:-10%;top:55%;background:radial-gradient(circle,rgba(79,214,168,.4),transparent 65%);animation:blob2 26s ease-in-out infinite alternate}
+.fx-blob.b3{width:30vw;height:30vw;left:70%;top:60%;background:radial-gradient(circle,rgba(200,245,60,.3),transparent 65%);animation:blob1 30s ease-in-out infinite alternate-reverse}
+@keyframes blob1{to{transform:translate3d(-8vw,10vh,0) scale(1.15)}}
+@keyframes blob2{to{transform:translate3d(10vw,-8vh,0) scale(.9)}}
+.fx-streaks{position:absolute;inset:-5% -5% auto -5%;width:110%;height:110%;transform:translate3d(0,calc(var(--sy,0) * -.12px),0);opacity:.7}
+.fx-streaks path{fill:none;stroke-linecap:round}
+.fx-streaks .wide path{stroke:rgba(200,245,60,.10);stroke-width:26;filter:blur(6px)}
+.fx-streaks .thin path{stroke:url(#fxg);stroke-width:1.6;stroke-dasharray:420 1800;animation:streak 7s linear infinite}
+.fx-streaks .thin .s2{animation-duration:9s;animation-delay:-2s;stroke-width:1.2}
+.fx-streaks .thin .s3{animation-duration:6s;animation-delay:-4s;stroke-width:2}
+.fx-streaks .thin .s4{animation-duration:11s;animation-delay:-1s;stroke-width:1}
+.fx-streaks .thin .s5{animation-duration:8s;animation-delay:-5s;stroke-width:1.4}
+@keyframes streak{from{stroke-dashoffset:2220}to{stroke-dashoffset:0}}
+.fx-shape{position:absolute;border:1px solid rgba(200,245,60,.18);border-radius:22px;backdrop-filter:blur(2px);will-change:transform}
+.fx-shape.p1{width:120px;height:120px;right:8%;top:22%;transform:translate3d(0,calc(var(--sy,0) * -.35px),0) rotate(14deg)}
+.fx-shape.p2{width:60px;height:60px;left:6%;top:40%;border-radius:50%;transform:translate3d(0,calc(var(--sy,0) * -.55px),0)}
+.fx-shape.p3{width:180px;height:180px;right:28%;top:78%;border-radius:40px;transform:translate3d(0,calc(var(--sy,0) * -.22px),0) rotate(-10deg);border-color:rgba(79,214,168,.14)}
+
+/* welcome-style login and sign-up */
+.auth{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center;min-height:62vh}
+.hero-copy h1{font-size:clamp(40px,6vw,72px);line-height:1.02;margin:18px 0 16px;letter-spacing:-.035em}
+.hero-copy h1 em{color:var(--lime);text-shadow:0 0 40px rgba(200,245,60,.35)}
+.hero-copy p{font-size:18px;max-width:34em}
+.auth-card{background:rgba(255,255,255,.04);border:1px solid var(--glass-line);border-radius:22px;padding:26px 28px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.auth-card h2{margin-top:0}
+@media(max-width:800px){.auth{grid-template-columns:minmax(0,1fr);gap:24px;min-height:0}.fx-shape{display:none}}
+
+/* pause when the tab is hidden; no motion for people who ask for less */
+.paused *,.paused *::before,.paused *::after{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){.fx-layer *{animation:none!important}.rv,.rv-soft{opacity:1;transform:none;filter:none}.fx .prog i,.fx .bar i{transform:none}}

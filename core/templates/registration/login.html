@@ -1,13 +1,23 @@
 {% extends "core/base.html" %}
 {% block title %}Log in{% endblock %}
+{% block bodyclass %}fx auth-page{% endblock %}
+{% block fx %}{% include "core/_fx.html" %}{% endblock %}
 {% block content %}
-<div class="narrow">
-  <h2>Log in</h2>
-  <form method="post" class="form">{% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.as_p }}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button>Log in</button>
-  </form>
+<div class="auth">
+  <div class="hero-copy">
+    <span class="tag">● IELTS · Multi-level · General English</span>
+    <h1>Write better,<br><em>every lesson.</em></h1>
+    <p class="mute">Send your homework and get feedback on every criterion in minutes: your scores, your mistakes, a model answer and a short exercise to fix them.</p>
+  </div>
+  <div class="auth-card">
+    <h2>Log in</h2>
+    <form method="post" class="form">{% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.as_p }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button style="width:100%">Log in</button>
+    </form>
+    <p class="small mute" style="margin:14px 0 0">No account yet? Ask your teacher for your username and password.</p>
+  </div>
 </div>
 {% endblock %}
