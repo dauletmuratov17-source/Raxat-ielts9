@@ -17,10 +17,10 @@
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 {% block head %}{% endblock %}
 </head>
-<body>
+<body><div class="glow" aria-hidden="true"></div>
 <header><div class="band top" style="padding-bottom:0">
   <div>
-    <h1 style="font-size:clamp(26px,3.4vw,36px)"><a class="brand" href="{% url 'home' %}">IELTS Writing</a></h1>
+    <h1 style="font-size:clamp(26px,3.4vw,36px)"><a class="brand" href="{% url 'home' %}"><span class="logo">IW</span>IELTS <em>Writing</em></a></h1>
     {% if user.is_authenticated %}
     <div class="who" style="margin-bottom:10px">
       <span>{{ user.display_name }} · {% if user.is_teacher %}Teacher{% else %}Student{% endif %}</span>

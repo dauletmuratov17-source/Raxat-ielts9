@@ -223,3 +223,114 @@ section.lesson{margin-top:26px}
 .lesson-tools form{margin:0}.lesson-tools select{width:auto}
 @media(max-width:800px){.hw-layout{grid-template-columns:minmax(0,1fr)}.hw-groups{position:static;flex-direction:row;overflow-x:auto}.hw-groups h3{display:none}.hw-groups a{flex:none;min-width:200px}
   .lrow{grid-template-columns:44px minmax(0,1fr) 16px}.lrow .lp{grid-column:2}.hw-add{align-items:flex-start}}
+
+/* =====================================================================
+   THEME: dark night, lime light, glass panels, smooth motion
+   (pure CSS, about 6 KB; no pictures or libraries)
+   ===================================================================== */
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;
+  --bg:#07080a;--panel:#111310;--ink:#eef2ea;--mute:#8e9689;--line:#22261f;
+  --lime:#c8f53c;--red:#ff6b5e;--blue:#7cc4ff;--teal:#4fd6a8;--ochre:#f0b84d;--plum:#c9a0ff;--cell:#c8f53c;
+  --glass:rgba(255,255,255,.035);--glass-line:rgba(255,255,255,.085);--ease:cubic-bezier(.22,.8,.24,1)}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+::selection{background:var(--lime);color:#0b0d08}
+
+/* glowing background light, drifting slowly */
+.glow{position:fixed;inset:-20%;z-index:-1;pointer-events:none;opacity:.9;will-change:transform;
+  background:
+    radial-gradient(40% 30% at 70% 20%,rgba(200,245,60,.22),transparent 70%),
+    radial-gradient(35% 35% at 15% 85%,rgba(79,214,168,.14),transparent 70%),
+    radial-gradient(30% 25% at 90% 80%,rgba(200,245,60,.10),transparent 70%);
+  animation:drift 28s var(--ease) infinite alternate}
+@keyframes drift{to{transform:translate3d(-4%,3%,0) rotate(6deg) scale(1.08)}}
+
+/* type */
+h1,h2,h3{font-family:"Inter Tight",system-ui,sans-serif;font-weight:600;letter-spacing:-.02em}
+h2{font-size:clamp(24px,2.6vw,30px)}
+h1 em,h2 em,.brand em{font-family:Newsreader,Georgia,serif;font-style:italic;font-weight:500;letter-spacing:0}
+.brand{display:inline-flex;align-items:center;gap:10px}
+.logo{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--lime);color:#0b0d08;font:700 14px "Inter Tight",sans-serif;letter-spacing:0;box-shadow:0 0 24px rgba(200,245,60,.35)}
+a{color:var(--lime);text-underline-offset:3px;transition:color .2s,opacity .2s}
+a:hover{opacity:.85}
+
+/* header and navigation */
+header{background:rgba(7,8,10,.5);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--glass-line)}
+nav a{border-radius:999px;color:var(--mute);transition:background .25s var(--ease),color .25s}
+nav a:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+nav a.on{background:rgba(255,255,255,.09);color:var(--ink)}
+.who{color:var(--mute)}
+
+/* buttons: lime pills */
+button,.btn{border-radius:999px;background:var(--lime);border-color:var(--lime);color:#0b0d08;font-weight:600;
+  transition:transform .2s var(--ease),box-shadow .25s,background .2s,filter .2s}
+button:hover,.btn:hover{box-shadow:0 0 0 4px rgba(200,245,60,.14),0 8px 28px rgba(200,245,60,.22);transform:translateY(-1px);opacity:1}
+button:active,.btn:active{transform:translateY(0) scale(.98)}
+button.ghost,.btn.ghost,a.ghost,.seg button{background:rgba(255,255,255,.04);color:var(--ink);border-color:var(--glass-line)}
+button.ghost:hover,.btn.ghost:hover{box-shadow:none;background:rgba(255,255,255,.08)}
+.btn.red,button.red{background:transparent;color:var(--red);border-color:color-mix(in srgb,var(--red) 50%,transparent)}
+.btn.red:hover,button.red:hover{background:color-mix(in srgb,var(--red) 14%,transparent);box-shadow:none}
+button.link{background:none;border:0;box-shadow:none;color:var(--red)}
+button:disabled{opacity:.6;transform:none;box-shadow:none}
+
+/* glass panels */
+.card,.stat,.lesson-card,.hw-groups a,.lesson-list,.notsent,.waiting,.quick,.lesson-form fieldset,.bands div,.essay,.task-q,.note,.progline,.msgs li,.fixfirst,.good-box,.empty,.missing .card{
+  background:var(--glass);border:1px solid var(--glass-line);border-radius:16px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.note,.notsent,.waiting{border-left:3px solid var(--red)}
+.fixfirst{border:1px solid color-mix(in srgb,var(--red) 55%,transparent);box-shadow:inset 0 0 40px rgba(255,107,94,.05)}
+.good-box{border:1px solid color-mix(in srgb,var(--teal) 55%,transparent)}
+.msgs li{border-left:3px solid var(--lime)}
+.bands div.ov{background:var(--lime);color:#0b0d08;border-color:var(--lime);box-shadow:0 0 30px rgba(200,245,60,.25)}
+.stat b{font-family:"Inter Tight",sans-serif;letter-spacing:-.03em}
+.essay,.task-q{background:rgba(255,255,255,.025)}
+
+/* small mono labels, like "open beta / 240 apps" */
+.tag,.chip,.n,.lesson-card .ln,.kt{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.01em}
+.tag{background:rgba(255,255,255,.05);border:1px solid var(--glass-line);border-radius:999px;font-weight:500;font-size:12px}
+.chip{background:rgba(255,255,255,.05);border:1px solid var(--glass-line);font-size:13px}
+.chip.miss{border:1px dashed color-mix(in srgb,var(--red) 70%,transparent);background:transparent}
+.tag.wait{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+
+/* clickable cards lift a little */
+.lesson-card,.lrow,.hw-groups a,.gtabs a,.lesson-nav a{transition:transform .3s var(--ease),border-color .3s,background .3s,box-shadow .3s}
+.lesson-card:hover,.hw-groups a:hover{transform:translateY(-3px);border-color:rgba(200,245,60,.4);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.lrow:hover{background:rgba(200,245,60,.05)}
+.hw-groups a.on,.gtabs a.on,.lesson-nav a.on,.seg button.on,.seg.kinds a.on{background:var(--lime);color:#0b0d08;border-color:var(--lime)}
+.hw-groups a.on span{color:#0b0d08;opacity:.7}
+.lesson-nav a.done{border-color:color-mix(in srgb,var(--teal) 60%,transparent)}
+.lesson-nav,.writebar{background:rgba(7,8,10,.8);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.lesson-card.done{border-color:color-mix(in srgb,var(--teal) 50%,transparent)}
+
+/* forms */
+input,textarea,select{background:rgba(255,255,255,.035);border-color:var(--glass-line);border-radius:12px;transition:border-color .2s,box-shadow .2s}
+input:focus,textarea:focus,select:focus{outline:none;border-color:rgba(200,245,60,.6);box-shadow:0 0 0 4px rgba(200,245,60,.12)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--lime)}
+select option{background:#111310}
+
+/* tables and bars */
+th{color:var(--mute);font-weight:500}
+th,td{border-bottom-color:var(--line)}
+.reg tr.r:hover td{background:rgba(255,255,255,.03)}
+.prog,.bar>div{background:rgba(255,255,255,.07)}
+.prog i,.bar.b i{background:var(--lime);box-shadow:0 0 12px rgba(200,245,60,.5)}
+.bar i{background:var(--red)}
+.cell{border-radius:8px}
+.spin{border-color:var(--line);border-top-color:var(--lime)}
+.radar .latest{fill:rgba(200,245,60,.18);stroke:var(--lime)}.radar .ll{background:var(--lime)}
+.timer.run #tleft{color:var(--lime)}
+.wc.ok{color:var(--lime)}
+.lesson-head{border-bottom-color:var(--glass-line)}
+
+/* smooth motion: the page rises in, then sections reveal while scrolling */
+@media (prefers-reduced-motion:no-preference){
+  main>*{animation:rise .6s var(--ease) both}
+  main>*:nth-child(2){animation-delay:.05s}main>*:nth-child(3){animation-delay:.1s}
+  main>*:nth-child(4){animation-delay:.15s}main>*:nth-child(n+5){animation-delay:.2s}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @supports (animation-timeline:view()){
+    .card,.lesson-card,.lrow,.fig,.radar,.bands,.missing .card,table.stack tbody tr{
+      animation:reveal linear both;animation-timeline:view();animation-range:entry 0% entry 40%}
+    @keyframes reveal{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+  }
+}
+@media (prefers-reduced-motion:reduce){.glow{animation:none}html{scroll-behavior:auto}}

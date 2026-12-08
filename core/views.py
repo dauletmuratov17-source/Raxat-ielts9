@@ -141,7 +141,7 @@ def band_style(percent):
     if percent is None:
         return ""
     t = max(0.0, min(1.0, (float(percent) - 45) / 55))
-    return f"background:color-mix(in srgb,var(--blue) {round(12 + t * 78)}%,var(--bg));color:{'#fff' if t > .5 else 'var(--ink)'}"
+    return f"background:color-mix(in srgb,var(--cell) {round(12 + t * 78)}%,var(--bg));color:{'#0b0d08' if t > .5 else 'var(--ink)'}"
 
 
 # ---------------------------------------------------------------- shared
