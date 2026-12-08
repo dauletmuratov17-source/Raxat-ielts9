@@ -1,8 +1,9 @@
 {% extends "core/base.html" %}
 {% block title %}{% if task %}Edit task{% else %}New task{% endif %}{% endblock %}
 {% block content %}
-<p class="small"><a href="{% url 'task_list' %}">← Homework</a></p>
-<h2>{% if task %}Edit {{ task.short_label }}{% else %}Post a new homework task{% endif %}</h2>
+<p class="small"><a href="{% url 'task_list' %}{% if for_group %}?g={{ for_group.pk }}{% elif back %}?g={{ back }}{% endif %}">← Homework{% if for_group %} for {{ for_group.name }}{% endif %}</a></p>
+<h2>{% if task %}Edit {{ task.short_label }}{% elif for_group %}New homework for {{ for_group.name }} <span class="tag">{{ for_group.get_course_display }}</span>{% else %}Post a new homework task{% endif %}</h2>
+{% if for_group and not task %}<p class="mute small">{{ for_group.name }} is already ticked below, and only the homework types that suit a {{ for_group.get_course_display }} group are offered. You can tick more groups to give them the same task.</p>{% endif %}
 <form method="post" enctype="multipart/form-data" class="form" style="max-width:780px">{% csrf_token %}
   {{ form.as_p }}
   <button>Save task</button>
@@ -11,5 +12,17 @@
 <form method="post" action="{% url 'task_delete' task.pk %}" style="margin-top:30px" onsubmit="return confirm('Delete this task and all its submissions? This cannot be undone.')">{% csrf_token %}
   <button class="red">Delete task</button>
 </form>
+{% else %}
+{{ next_numbers_json|json_script:"next-numbers" }}
+<script>
+// Suggest the next free number when the homework type changes
+(function(){
+  var nums = JSON.parse(JSON.parse(document.getElementById("next-numbers").textContent));
+  var type = document.getElementById("id_task_type"), num = document.getElementById("id_number");
+  if (!type || !num) return;
+  var touched = false; num.addEventListener("input", function(){ touched = true; });
+  type.addEventListener("change", function(){ if (!touched) num.value = nums[type.value] || 1; });
+})();
+</script>
 {% endif %}
 {% endblock %}

@@ -326,3 +326,61 @@ class GroupTypeTests(TestCase):
         self.client.force_login(self.teacher)
         self.client.post(reverse("teacher_dashboard"), {"name": "PRE1", "course": "preielts"})
         self.assertEqual(ClassGroup.objects.get(name="PRE1").course, "preielts")
+
+
+class HomeworkByGroupTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user("t", password="pass12345!", role=User.TEACHER)
+        self.ielts = ClassGroup.objects.create(name="IELTS1", teacher=self.teacher, course="ielts")
+        self.ml = ClassGroup.objects.create(name="MULTI1", teacher=self.teacher, course="multilevel")
+        self.essay = Task.objects.create(task_type=2, number=3, title="Cities", question="Discuss...")
+        self.essay.groups.add(self.ielts)
+        self.letter = Task.objects.create(task_type=4, number=1, title="Complaint", question="Write...")
+        self.letter.groups.add(self.ml)
+        self.draft = Task.objects.create(task_type=1, number=2, title="Homework 2 (fill in)", question="...")
+        self.s = User.objects.create_user("s", password="pass12345!")
+        self.ielts.students.add(self.s)
+        Submission.objects.create(task=self.essay, student=self.s, essay="x", word_count=1)
+        self.client.force_login(self.teacher)
+
+    def test_tabs_per_group(self):
+        url = reverse("task_list")
+        r = self.client.get(url)
+        self.assertContains(r, "IELTS1")
+        self.assertContains(r, "Not given to a group")
+        r = self.client.get(url + f"?g={self.ielts.pk}")
+        self.assertContains(r, "Cities")
+        self.assertNotContains(r, "Complaint")
+        self.assertContains(r, "1/1")
+        self.assertContains(r, f"?group={self.ielts.pk}")
+        r = self.client.get(url + "?g=none")
+        self.assertContains(r, "Homework 2 (fill in)")
+        self.assertNotContains(r, "Cities")
+        r = self.client.get(url + "?g=all&type=4")
+        self.assertContains(r, "Complaint")
+        self.assertNotContains(r, ">Cities<")
+
+    def test_give_and_remove(self):
+        url = reverse("task_list")
+        self.client.post(url, {"task": self.draft.pk, "group": self.ielts.pk, "tab": "none"})
+        self.assertIn(self.ielts, self.draft.groups.all())
+        # an IELTS report can't go to a Multi-level group
+        r = self.client.post(url, {"task": self.draft.pk, "group": self.ml.pk}, follow=True)
+        self.assertNotIn(self.ml, self.draft.groups.all())
+        self.assertContains(r, "doesn&#x27;t suit")
+        self.client.post(url, {"task": self.draft.pk, "group": self.ielts.pk, "unassign": "1"})
+        self.assertNotIn(self.ielts, self.draft.groups.all())
+
+    def test_new_task_for_group(self):
+        url = reverse("task_new") + f"?group={self.ml.pk}"
+        r = self.client.get(url)
+        self.assertContains(r, "New homework for MULTI1")
+        types = [k for k, _ in r.context["form"].fields["task_type"].choices]
+        self.assertEqual(types, [3, 4, 5])
+        self.assertEqual(r.context["form"].initial["task_type"], 4)
+        self.assertEqual(r.context["form"].initial["number"], 2)
+        r = self.client.post(url, {"task_type": 3, "number": 1, "title": "Birthday", "question": "Write to a friend",
+                                   "groups": [self.ml.pk], "is_published": "on"})
+        self.assertRedirects(r, reverse("task_list") + f"?g={self.ml.pk}")
+        self.assertTrue(self.ml.tasks.filter(title="Birthday").exists())
+        self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "New homework for this group")

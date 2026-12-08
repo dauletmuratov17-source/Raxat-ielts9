@@ -8,7 +8,8 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Count, Max, Q
+from django.urls import reverse
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -436,21 +437,105 @@ def teacher_student(request, pk):
     })
 
 
+def suits(task, group):
+    return task.scheme_key in schemes.COURSE_SCHEMES.get(group.course, {task.scheme_key})
+
+
+def homework_url(tab=None):
+    url = reverse("task_list")
+    return f"{url}?g={tab}" if tab else url
+
+
 @teacher_required
 def task_list(request):
-    tasks = teacher_tasks(request.user).prefetch_related("groups")
-    return render(request, "core/teacher/task_list.html", {"tasks": tasks})
+    user = request.user
+    groups = list(teacher_groups(user).annotate(n_students=Count("students", distinct=True)).order_by("course", "name"))
+    if request.method == "POST":
+        task = get_object_or_404(teacher_tasks(user), pk=request.POST.get("task"))
+        group = get_object_or_404(teacher_groups(user), pk=request.POST.get("group"))
+        if "unassign" in request.POST:
+            task.groups.remove(group)
+            messages.success(request, f"{task.short_label} {task.title} was taken away from {group.name}. "
+                                      f"Work already sent is kept.")
+        elif not suits(task, group):
+            messages.error(request, f"{task.kind['label']} doesn't suit {group.name} "
+                                    f"({group.get_course_display()}), so it wasn't given.")
+        else:
+            task.groups.add(group)
+            messages.success(request, f"{task.short_label} {task.title} is now given to {group.name}.")
+        return redirect(homework_url(request.POST.get("tab")))
+
+    tab = request.GET.get("g", "all")
+    kind_filter = request.GET.get("type", "")
+    tasks = list(teacher_tasks(user).prefetch_related("groups")
+                 .annotate(n_subs=Count("submissions", distinct=True)))
+    group_by_id = {g.pk: g for g in groups}
+    for g in groups:
+        g.n_tasks = 0
+    n_drafts = 0
+    for t in tasks:
+        t.group_list = [g for g in t.groups.all() if g.pk in group_by_id or user.is_superuser]
+        for g in t.group_list:
+            if g.pk in group_by_id:
+                group_by_id[g.pk].n_tasks += 1
+        if not t.group_list:
+            n_drafts += 1
+
+    current = None
+    if tab == "none":
+        shown = [t for t in tasks if not t.group_list]
+    elif tab.isdigit() and int(tab) in group_by_id:
+        current = group_by_id[int(tab)]
+        shown = [t for t in tasks if current in t.group_list]
+        done = dict(Submission.objects.filter(task__in=shown, student__class_groups=current)
+                    .values_list("task").annotate(n=Count("student", distinct=True)))
+        for t in shown:
+            t.n_done = done.get(t.pk, 0)
+    else:
+        tab = "all"
+        shown = tasks
+    kinds_here = sorted({t.task_type for t in shown})
+    kind_tabs = [{"value": k, "name": schemes.KINDS[k]["label"].split(" (")[0], "n": sum(1 for t in shown if t.task_type == k)}
+                 for k in kinds_here if k in schemes.KINDS]
+    if kind_filter.isdigit():
+        shown = [t for t in shown if t.task_type == int(kind_filter)]
+    for t in shown:
+        t.can_give = [g for g in groups if g not in t.group_list and suits(t, g)]
+    return render(request, "core/teacher/task_list.html", {
+        "tasks": shown, "groups": groups, "tab": tab, "current": current, "n_all": len(tasks),
+        "n_drafts": n_drafts, "kind_tabs": kind_tabs, "kind_filter": kind_filter,
+    })
 
 
 @teacher_required
 def task_edit(request, pk=None):
-    task = get_object_or_404(teacher_tasks(request.user), pk=pk) if pk else None
-    form = TaskForm(request.POST or None, request.FILES or None, instance=task, teacher=request.user)
+    user = request.user
+    task = get_object_or_404(teacher_tasks(user), pk=pk) if pk else None
+    for_group = None
+    gid = request.GET.get("group", "")
+    if gid.isdigit():
+        for_group = teacher_groups(user).filter(pk=gid).first()
+    initial = {}
+    if task is None and for_group:
+        initial = {"groups": [for_group.pk], "task_type": schemes.COURSE_DEFAULT_KIND.get(for_group.course, 2)}
+    next_numbers = {k: n + 1 for k, n in teacher_tasks(user).order_by().values_list("task_type")
+                    .annotate(n=Max("number"))}
+    if task is None:
+        initial["number"] = next_numbers.get(initial.get("task_type", Task.TASK2), 1)
+    form = TaskForm(request.POST or None, request.FILES or None, instance=task, teacher=user,
+                    initial=initial, for_group=for_group)
     if request.method == "POST" and form.is_valid():
         task = form.save()
-        messages.success(request, "Task saved.")
-        return redirect("task_list")
-    return render(request, "core/teacher/task_form.html", {"form": form, "task": task})
+        messages.success(request, f"{task.short_label} {task.title} saved.")
+        back = request.GET.get("g") or (str(for_group.pk) if for_group else "")
+        if not back:
+            first = task.groups.order_by("name").first()
+            back = str(first.pk) if first else "none"
+        return redirect(homework_url(back))
+    return render(request, "core/teacher/task_form.html", {
+        "form": form, "task": task, "for_group": for_group, "back": request.GET.get("g", ""),
+        "next_numbers_json": json.dumps({str(k): v for k, v in next_numbers.items()}),
+    })
 
 
 @teacher_required

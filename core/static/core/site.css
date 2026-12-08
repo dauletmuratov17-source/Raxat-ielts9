@@ -104,3 +104,18 @@ a{color:var(--blue)}
 .split{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px}
 @media(max-width:800px){.split{grid-template-columns:minmax(0,1fr)}}
 .cell{text-align:center}
+/* homework page: group tabs */
+.gtabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px;overflow:visible}
+.gtabs a{flex:none;border:1px solid var(--line);color:var(--ink);gap:6px;min-height:40px;padding:6px 12px}
+.gtabs a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.gtabs .kt{font-size:12px;opacity:.75}
+.n{font-size:12px;font-weight:600;background:var(--panel);color:var(--ink);border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.on .n{background:var(--bg);color:var(--ink)}
+.seg.kinds a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
+.seg.kinds a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hw form.give{display:flex;gap:6px;margin:0}.hw form.give select{width:auto;max-width:11em;padding:6px 8px;font-size:14px}
+.hw form.give button{min-height:36px;padding:4px 10px}
+.hw td.acts{white-space:nowrap}.hw td.acts form{margin:4px 0 0}
+button.link{background:none;border:0;color:var(--red);padding:0;min-height:0;font-size:14px;text-decoration:underline}
+a.chip{color:var(--ink);text-decoration:none}
+@media(max-width:600px){.gtabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.gtabs a{min-height:40px}}

@@ -127,10 +127,15 @@ class TaskForm(forms.ModelForm):
             "due_date": forms.DateInput(attrs={"type": "date"}),
         }
 
-    def __init__(self, *args, teacher=None, **kwargs):
+    def __init__(self, *args, teacher=None, for_group=None, **kwargs):
         super().__init__(*args, **kwargs)
         if teacher is not None and not teacher.is_superuser:
             self.fields["groups"].queryset = ClassGroup.objects.filter(teacher=teacher)
+        self.fields["groups"].queryset = self.fields["groups"].queryset.order_by("course", "name")
+        if for_group is not None and self.instance.pk is None:
+            # Only offer the homework types that suit this group
+            ok = sch.COURSE_SCHEMES.get(for_group.course, set())
+            self.fields["task_type"].choices = [(k, n) for k, n in sch.KIND_CHOICES if sch.KINDS[k]["scheme"] in ok]
         self.fields["groups"].help_text = "Which groups get this task."
         self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
         self.fields["task_type"].help_text = (

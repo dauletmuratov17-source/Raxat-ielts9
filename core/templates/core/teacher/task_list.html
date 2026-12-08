@@ -2,23 +2,54 @@
 {% block title %}Homework{% endblock %}
 {% block content %}
 <div style="display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:10px">
-  <div><h2>Homework tasks</h2><p class="mute small" style="margin:0">Six Task 1 reports and six Task 2 essays, each with its article. Tick a group on a task to give it to those students.</p></div>
-  <a class="btn" href="{% url 'task_new' %}">New task</a>
+  <div><h2>Homework</h2><p class="mute small" style="margin:0">Pick a group to see its homework and post new tasks for it. The right homework types and marking criteria are chosen for that group.</p></div>
+  {% if current %}<a class="btn" href="{% url 'task_new' %}?group={{ current.pk }}">New homework for {{ current.name }}</a>
+  {% else %}<a class="btn" href="{% url 'task_new' %}{% if tab != 'all' %}?g={{ tab }}{% endif %}">New homework</a>{% endif %}
 </div>
+
+<nav class="gtabs" aria-label="Groups">
+  <a href="?g=all" class="{% if tab == 'all' %}on{% endif %}">All homework <span class="n">{{ n_all }}</span></a>
+  {% for g in groups %}
+  <a href="?g={{ g.pk }}" class="{% if current.pk == g.pk %}on{% endif %}">{{ g.name }} <span class="kt">{{ g.get_course_display }}</span> <span class="n">{{ g.n_tasks }}</span></a>
+  {% endfor %}
+  {% if n_drafts %}<a href="?g=none" class="{% if tab == 'none' %}on{% endif %}">Not given to a group <span class="n">{{ n_drafts }}</span></a>{% endif %}
+</nav>
+
+{% if current %}
+<p class="small mute" style="margin:10px 0 0">{{ current.get_course_display }} group · {{ current.n_students }} student{{ current.n_students|pluralize }} · <a href="{% url 'teacher_group' current.pk %}">open the group's register</a></p>
+{% elif tab == 'none' %}
+<p class="small mute" style="margin:10px 0 0">These tasks aren't given to any group yet, so no student can see them. Use “Give to” to send one to a group, or open it to fill it in.</p>
+{% endif %}
+
+{% if kind_tabs|length > 1 %}
+<div class="seg kinds" style="margin-top:14px">
+  <a class="{% if not kind_filter %}on{% endif %}" href="?g={{ tab }}">All types</a>
+  {% for k in kind_tabs %}<a class="{% if kind_filter == k.value|stringformat:'s' %}on{% endif %}" href="?g={{ tab }}&type={{ k.value }}">{{ k.name }} <span class="n">{{ k.n }}</span></a>{% endfor %}
+</div>
+{% endif %}
+
 {% if tasks %}
-<div class="scroll" style="margin-top:18px"><table class="stack">
-  <thead><tr><th>Task</th><th>Title</th><th>Groups</th><th>Due</th><th>Visible</th><th class="num">Submissions</th><th></th></tr></thead>
+<div class="scroll" style="margin-top:14px"><table class="stack hw">
+  <thead><tr><th>Task</th><th>Title</th>{% if not current %}<th>Groups</th>{% endif %}<th>Due</th><th>Visible</th><th class="num">{% if current %}Sent in{% else %}Submissions{% endif %}</th><th>Give to</th><th></th></tr></thead>
   <tbody>{% for t in tasks %}
     <tr>
-      <td><span class="tag">{{ t.short_label }}</span></td>
-      <td><a href="{% url 'task_detail' t.pk %}">{{ t.title }}</a>{% if t.article %} <span class="small mute">· article</span>{% endif %}{% if t.image %} <span class="small mute">· chart</span>{% endif %}</td>
-      <td>{% for g in t.groups.all %}<span class="chip">{{ g.name }}</span>{% empty %}<span class="small down">No group yet</span>{% endfor %}</td>
-      <td class="small">{{ t.due_date|date:"d M"|default:"–" }}</td>
-      <td class="small">{% if t.is_published %}Yes{% else %}Hidden{% endif %}</td>
-      <td class="num"><a href="{% url 'submission_list' %}?task={{ t.pk }}">{{ t.submissions.count }}</a></td>
-      <td><a href="{% url 'task_edit' t.pk %}">Edit</a></td>
+      <td data-l="Task"><span class="tag">{{ t.short_label }}</span></td>
+      <td data-l="Title"><a href="{% url 'task_detail' t.pk %}">{{ t.title }}</a><div class="small mute">{{ t.kind.label|truncatechars:42 }}{% if t.article %} · article{% endif %}{% if t.image %} · chart{% endif %}</div></td>
+      {% if not current %}<td data-l="Groups">{% for g in t.group_list %}<a class="chip" href="?g={{ g.pk }}">{{ g.name }}</a>{% empty %}<span class="small down">Not given yet</span>{% endfor %}</td>{% endif %}
+      <td data-l="Due" class="small">{{ t.due_date|date:"d M"|default:"–" }}</td>
+      <td data-l="Visible" class="small">{% if t.is_published %}Yes{% else %}<span class="down">Hidden</span>{% endif %}</td>
+      <td data-l="{% if current %}Sent in{% else %}Submissions{% endif %}" class="num">{% if current %}<a href="{% url 'submission_list' %}?task={{ t.pk }}&group={{ current.pk }}">{{ t.n_done }}/{{ current.n_students }}</a>{% else %}<a href="{% url 'submission_list' %}?task={{ t.pk }}">{{ t.n_subs }}</a>{% endif %}</td>
+      <td data-l="Give to">{% if t.can_give %}<form method="post" class="give">{% csrf_token %}<input type="hidden" name="task" value="{{ t.pk }}"><input type="hidden" name="tab" value="{{ tab }}">
+        <select name="group" aria-label="Give {{ t.short_label }} to a group">{% for g in t.can_give %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select><button class="ghost">Give</button></form>
+        {% else %}<span class="small mute">–</span>{% endif %}</td>
+      <td class="acts"><a href="{% url 'task_edit' t.pk %}?g={{ tab }}">Edit</a>{% if current %}
+        <form method="post" onsubmit="return confirm('Take {{ t.short_label|escapejs }} away from {{ current.name|escapejs }}? Work already sent is kept.')">{% csrf_token %}<input type="hidden" name="task" value="{{ t.pk }}"><input type="hidden" name="group" value="{{ current.pk }}"><input type="hidden" name="tab" value="{{ tab }}"><button name="unassign" class="link">Remove from group</button></form>{% endif %}</td>
     </tr>
   {% endfor %}</tbody>
 </table></div>
-{% else %}<div class="empty" style="margin-top:18px">No tasks yet. <a href="{% url 'task_new' %}">Post your first homework.</a></div>{% endif %}
+{% elif current %}
+<div class="empty" style="margin-top:18px">{{ current.name }} has no homework yet. <a href="{% url 'task_new' %}?group={{ current.pk }}">Post the first task for this group</a>, or use “Give to” on a task under All homework.</div>
+{% else %}
+<div class="empty" style="margin-top:18px">No tasks here. <a href="{% url 'task_new' %}">Post a homework task.</a></div>
+{% endif %}
 {% endblock %}

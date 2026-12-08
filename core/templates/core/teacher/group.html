@@ -29,9 +29,12 @@
 </table></div>
 {% else %}<div class="empty">No students yet. Add them with the form above.</div>{% endif %}
 
-<h2 style="margin-top:28px">Register</h2>
+<div style="display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:10px;margin-top:28px">
+  <h2 style="margin:0">Register</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{% url 'task_list' %}?g={{ group.pk }}">This group's homework ({{ tasks|length }})</a><a class="btn" href="{% url 'task_new' %}?group={{ group.pk }}">New homework for this group</a></div>
+</div>
 <p class="mute small">Result for each homework (first drafts): the band for IELTS work, the score for other work. A small green number shows how much a rewrite changed it. Click a student for their progress.</p>
-{% if not tasks %}<div class="empty">No homework is assigned to this group yet. <a href="{% url 'task_new' %}">Post a task</a> and tick this group.</div>
+{% if not tasks %}<div class="empty">No homework is given to this group yet. <a href="{% url 'task_new' %}?group={{ group.pk }}">Post the first task for {{ group.name }}</a>.</div>
 {% elif not rows %}<div class="empty">No students yet. Add them with the form above.</div>
 {% else %}
 <div class="scroll"><table class="reg">
