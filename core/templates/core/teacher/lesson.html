@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}
+{% block title %}Lesson {{ lesson }} · {{ group.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'task_list' %}?g={{ group.pk }}">← {{ group.name }} homework</a></p>
+<div class="hw-head">
+  <div><h2>Lesson {{ lesson }}{% if title %}: {{ title }}{% endif %}</h2>
+    <p class="small mute" style="margin:0">{{ group.name }} · {{ tasks|length }} task{{ tasks|length|pluralize }} · {{ tasks.0.kind.label|cut:" (graph, chart, map, process)" }}{% if tasks.0.is_part %} · {{ tasks.0.focus_info.short }}{% endif %}</p></div>
+  <a class="btn" href="{% url 'lesson_new' %}?group={{ group.pk }}&lesson={{ lesson }}">+ Add tasks to this lesson</a>
+</div>
+
+{% for m in missing %}{% if m.waiting %}
+<div class="notsent"><div class="ns-row"><div><b>Not sent yet</b>{% if m.due %} <span class="small mute">· due {{ m.due|date:"d M" }}</span>{% endif %}<br>
+  {% for w in m.waiting %}<span class="chip miss">{{ w.name }}{% if w.total > 1 %} · {{ w.done }}/{{ w.total }}{% endif %}</span>{% endfor %}</div>
+  <button type="button" class="ghost copy" data-text="{{ m.text }}">Copy reminder</button></div></div>
+{% else %}<p class="up">Everyone in {{ group.name }} has sent all of this lesson ✓</p>{% endif %}{% endfor %}
+
+<div class="scroll" style="margin-top:14px"><table class="stack hw">
+  <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Visible</th><th class="num">Sent in</th><th></th></tr></thead>
+  <tbody>{% for t in tasks %}<tr>
+    <td><span class="tag">{{ t.short_label }}</span></td>
+    <td><a href="{% url 'task_detail' t.pk %}">{{ t.title }}</a>{% if t.image %} <span class="small mute">· picture</span>{% endif %}{% if t.other_groups %}<div class="small mute">also: {% for g in t.other_groups %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
+    <td class="small">{{ t.due_date|date:"d M"|default:"–" }}</td>
+    <td class="small">{% if t.is_published %}Yes{% else %}<span class="down">Hidden</span>{% endif %}</td>
+    <td class="num"><a href="{% url 'submission_list' %}?task={{ t.pk }}&group={{ group.pk }}">{{ t.n_done }}/{{ n_students }}</a></td>
+    <td class="acts"><a href="{% url 'task_edit' t.pk %}?g={{ group.pk }}">Edit</a></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+
+<div class="lesson-tools">
+  {% if give_to %}
+  <form method="post" action="{% url 'task_list' %}" class="give">{% csrf_token %}{% for id in ids %}<input type="hidden" name="task" value="{{ id }}">{% endfor %}
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <label for="give-g">Give this whole lesson to another group</label>
+    <div style="display:flex;gap:8px"><select name="group" id="give-g">{% for g in give_to %}<option value="{{ g.pk }}">{{ g.name }} ({{ g.get_course_display }})</option>{% endfor %}</select><button class="ghost">Give</button></div>
+  </form>
+  {% endif %}
+  <form method="post" onsubmit="return confirm('Remove Lesson {{ lesson }} from {{ group.name|escapejs }}?{% if has_work %} Work students sent for it will be deleted too.{% endif %} Tasks that other groups also have are kept for them. This cannot be undone.')">{% csrf_token %}
+    <label>&nbsp;</label><button name="delete_lesson" class="red">Delete this lesson</button></form>
+</div>
+<script>document.querySelectorAll('button.copy').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard.writeText(b.dataset.text).then(()=>{const t=b.textContent;b.textContent='Copied ✓';setTimeout(()=>b.textContent=t,1800)})}))</script>
+{% endblock %}

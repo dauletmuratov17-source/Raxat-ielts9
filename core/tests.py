@@ -343,22 +343,39 @@ class HomeworkByGroupTests(TestCase):
         Submission.objects.create(task=self.essay, student=self.s, essay="x", word_count=1)
         self.client.force_login(self.teacher)
 
-    def test_tabs_per_group(self):
+    def test_group_first_page(self):
         url = reverse("task_list")
-        r = self.client.get(url)
+        r = self.client.get(url)  # first group is chosen
         self.assertContains(r, "IELTS1")
-        self.assertContains(r, "Not given to a group")
+        self.assertContains(r, "Drafts")
+        self.assertContains(r, "+ Add homework")
         r = self.client.get(url + f"?g={self.ielts.pk}")
         self.assertContains(r, "Cities")
         self.assertNotContains(r, "Complaint")
-        self.assertContains(r, "1/1")
-        self.assertContains(r, f"?group={self.ielts.pk}")
+        self.assertContains(r, "1/1 sent")
+        self.assertContains(r, f"{reverse('lesson_new')}?group={self.ielts.pk}")
         r = self.client.get(url + "?g=none")
         self.assertContains(r, "Homework 2 (fill in)")
-        self.assertNotContains(r, "Cities")
-        r = self.client.get(url + "?g=all&type=4")
-        self.assertContains(r, "Complaint")
         self.assertNotContains(r, ">Cities<")
+
+    def test_teacher_lesson_page(self):
+        self.essay.lesson = 1; self.essay.save()
+        g2 = ClassGroup.objects.create(name="IELTS2", teacher=self.teacher, course="ielts")
+        r = self.client.get(reverse("task_list") + f"?g={self.ielts.pk}")
+        self.assertContains(r, reverse("teacher_lesson", args=[self.ielts.pk, 1]))
+        self.assertContains(r, "1/1 finished")
+        url = reverse("teacher_lesson", args=[self.ielts.pk, 1])
+        r = self.client.get(url)
+        self.assertContains(r, "Give this whole lesson")
+        self.assertContains(r, "IELTS2")
+        self.assertNotContains(r, "MULTI1 (")
+        r = self.client.post(reverse("task_list"), {"task": [self.essay.pk], "group": g2.pk, "next": url})
+        self.assertRedirects(r, url)
+        self.assertIn(g2, self.essay.groups.all())
+        # deleting the lesson here keeps it for the other group
+        self.client.post(url, {"delete_lesson": "1"})
+        self.assertTrue(Task.objects.filter(pk=self.essay.pk).exists())
+        self.assertNotIn(self.ielts, Task.objects.get(pk=self.essay.pk).groups.all())
 
     def test_give_and_remove(self):
         url = reverse("task_list")

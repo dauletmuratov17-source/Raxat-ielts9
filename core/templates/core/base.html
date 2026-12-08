@@ -33,7 +33,7 @@
   {% with u=request.resolver_match.url_name %}<nav>
     {% if user.is_teacher %}
       <a href="{% url 'teacher_dashboard' %}" class="{% if u == 'teacher_dashboard' or u == 'teacher_group' or u == 'teacher_student' %}on{% endif %}">Overview</a>
-      <a href="{% url 'task_list' %}" class="{% if u == 'task_list' or u == 'task_new' or u == 'task_edit' or u == 'lesson_new' %}on{% endif %}">Homework</a>
+      <a href="{% url 'task_list' %}" class="{% if u == 'task_list' or u == 'task_new' or u == 'task_edit' or u == 'lesson_new' or u == 'teacher_lesson' %}on{% endif %}">Homework</a>
       <a href="{% url 'submission_list' %}" class="{% if u == 'submission_list' or u == 'submission_detail' %}on{% endif %}">Submissions</a>
       <a href="{% url 'admin:index' %}">Admin</a>
     {% else %}

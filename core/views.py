@@ -628,48 +628,77 @@ def task_list(request):
                     t.groups.add(group)
                 what = ok[0].short_label + " " + ok[0].title if len(ok) == 1 else f"{len(ok)} tasks"
                 messages.success(request, f"{what} now given to {group.name}.")
-        return redirect(homework_url(request.POST.get("tab")))
+        nxt = request.POST.get("next", "")
+        return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else homework_url(request.POST.get("tab")))
 
-    tab = request.GET.get("g", "all")
-    kind_filter = request.GET.get("type", "")
-    tasks = list(teacher_tasks(user).prefetch_related("groups")
-                 .annotate(n_subs=Count("submissions", distinct=True)))
+    tab = request.GET.get("g", "")
     group_by_id = {g.pk: g for g in groups}
+    drafts = list(teacher_tasks(user).filter(groups__isnull=True).order_by("task_type", "number"))
     for g in groups:
-        g.n_tasks = 0
-    n_drafts = 0
-    for t in tasks:
-        t.group_list = [g for g in t.groups.all() if g.pk in group_by_id or user.is_superuser]
-        for g in t.group_list:
-            if g.pk in group_by_id:
-                group_by_id[g.pk].n_tasks += 1
-        if not t.group_list:
-            n_drafts += 1
+        g.n_lessons = g.tasks.exclude(lesson=None).values("lesson").distinct().count()
+    if tab == "none" or (not groups and drafts):
+        return render(request, "core/teacher/task_list.html", {
+            "groups": groups, "current": None, "drafts": drafts, "show_drafts": True, "tab": "none"})
+    current = group_by_id.get(int(tab)) if tab.isdigit() else None
+    current = current or (groups[0] if groups else None)
+    ctx = {"groups": groups, "current": current, "drafts": drafts, "tab": str(current.pk) if current else ""}
+    if current:
+        tasks = list(current.tasks.all())
+        students = list(current.students.all())
+        subs = list(Submission.objects.filter(task__in=tasks, student__in=students).only("task_id", "student_id"))
+        sent = {(x.student_id, x.task_id) for x in subs}
+        lessons, others = {}, []
+        for t in tasks:
+            t.n_done = sum(1 for st in students if (st.pk, t.pk) in sent)
+            if t.lesson:
+                lessons.setdefault(t.lesson, []).append(t)
+            else:
+                others.append(t)
+        cards = []
+        for n, ts in sorted(lessons.items(), reverse=True):
+            finished = sum(1 for st in students if all((st.pk, t.pk) in sent for t in ts))
+            cards.append({"lesson": n, "title": next((t.lesson_title for t in ts if t.lesson_title), ""),
+                          "n": len(ts), "finished": finished, "due": max((t.due_date for t in ts if t.due_date), default=None),
+                          "kind": ts[0].kind["label"].split(" (")[0], "part": ts[0].focus_info["short"] if ts[0].is_part else "",
+                          "hidden": not any(t.is_published for t in ts),
+                          "pct": round(100 * finished / len(students)) if students else 0})
+        others.sort(key=lambda t: t.created_at, reverse=True)
+        ctx.update(cards=cards, others=others, n_students=len(students),
+                   missing=[m for m in missing_work(request, students, tasks, subs, limit=3) if m["waiting"]])
+    return render(request, "core/teacher/task_list.html", ctx)
 
-    current = None
-    if tab == "none":
-        shown = [t for t in tasks if not t.group_list]
-    elif tab.isdigit() and int(tab) in group_by_id:
-        current = group_by_id[int(tab)]
-        shown = [t for t in tasks if current in t.group_list]
-        done = dict(Submission.objects.filter(task__in=shown, student__class_groups=current)
-                    .values_list("task").annotate(n=Count("student", distinct=True)))
-        for t in shown:
-            t.n_done = done.get(t.pk, 0)
-    else:
-        tab = "all"
-        shown = tasks
-    kinds_here = sorted({t.task_type for t in shown})
-    kind_tabs = [{"value": k, "name": schemes.KINDS[k]["label"].split(" (")[0],
-                  "n": sum(1 for t in shown if t.task_type == k)} for k in kinds_here if k in schemes.KINDS]
-    if kind_filter.isdigit():
-        shown = [t for t in shown if t.task_type == int(kind_filter)]
-    for t in shown:
-        t.can_give = [g for g in groups if g not in t.group_list and suits(t, g)]
-    return render(request, "core/teacher/task_list.html", {
-        "sections": lesson_sections(shown, by_groups=current is None), "n_shown": len(shown),
-        "groups": groups, "tab": tab, "current": current, "n_all": len(tasks),
-        "n_drafts": n_drafts, "kind_tabs": kind_tabs, "kind_filter": kind_filter,
+
+@teacher_required
+def teacher_lesson(request, group_pk, lesson):
+    """One lesson of one group: its tasks, who hasn't sent them, and actions for the whole lesson."""
+    group = get_object_or_404(teacher_groups(request.user), pk=group_pk)
+    tasks = list(group.tasks.filter(lesson=lesson).order_by("number").prefetch_related("groups"))
+    if not tasks:
+        raise Http404
+    if request.method == "POST" and "delete_lesson" in request.POST:
+        n = 0
+        for t in tasks:
+            if t.groups.count() > 1:
+                t.groups.remove(group)  # other groups keep it
+            else:
+                t.delete()
+                n += 1
+        messages.success(request, f"Lesson {lesson} removed from {group.name}.")
+        return redirect(homework_url(group.pk))
+    students = list(group.students.order_by("first_name", "last_name", "username"))
+    subs = list(Submission.objects.filter(task__in=tasks, student__in=students))
+    sent = {(x.student_id, x.task_id) for x in subs}
+    for t in tasks:
+        t.n_done = sum(1 for st in students if (st.pk, t.pk) in sent)
+        t.other_groups = [g for g in t.groups.all() if g.pk != group.pk]
+    others = [g for g in teacher_groups(request.user).order_by("course", "name")
+              if g.pk != group.pk and suits(tasks[0], g)]
+    return render(request, "core/teacher/lesson.html", {
+        "group": group, "lesson": lesson, "tasks": tasks, "n_students": len(students),
+        "title": next((t.lesson_title for t in tasks if t.lesson_title), ""),
+        "missing": missing_work(request, students, tasks, subs, limit=1),
+        "give_to": others, "ids": [t.pk for t in tasks],
+        "has_work": bool(subs),
     })
 
 
