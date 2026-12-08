@@ -49,9 +49,16 @@
   {{ points|json_script:"pts" }}
   <div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"{% if is_percent %} data-percent="1"{% endif %} data-names="{{ chart_names_json }}"></div>
   <div class="legend"></div>
+
+  <h3 style="margin-top:26px">Strengths and weaknesses</h3>
+  <p class="mute small">Six areas of writing{% if radar.latest %}: the dashed shape is the first homework, the blue shape the latest. Bigger is better{% endif %}.</p>
+  {% include "core/_radar.html" %}
 </section>
 
 <aside>
+  <div class="card install" id="install" hidden><b>Put this site on your phone</b><br><span class="small mute">Open it like an app from your home screen.</span><br><button type="button" id="install-btn" style="margin-top:8px">Add to home screen</button></div>
+  <script>addEventListener('beforeinstallprompt',e=>{e.preventDefault();const box=document.getElementById('install');box.hidden=false;
+    document.getElementById('install-btn').onclick=()=>{e.prompt();box.hidden=true}})</script>
   <h3>My most common errors</h3>
   {% include "core/_errors.html" %}
 

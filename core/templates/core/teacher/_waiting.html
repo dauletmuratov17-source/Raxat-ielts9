@@ -1,0 +1,8 @@
+{% if n_waiting %}
+<div class="waiting">
+  <div><b>{{ n_waiting }} essay{{ n_waiting|pluralize }} waiting to be marked.</b>
+  <br><span class="small mute">{% if ai_on %}Mark them all with one click.{% else %}Automatic marking is off: tell Claude “check the essays” and they will all be marked.{% endif %}</span></div>
+  {% if ai_on %}<form method="post" action="{% url 'mark_all_waiting' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button>Check all waiting essays</button></form>
+  {% else %}<a class="btn ghost" href="{% url 'submission_list' %}?status=failed">See them</a>{% endif %}
+</div>
+{% endif %}

@@ -18,11 +18,16 @@
   {% if not user.is_teacher %}
   <h3 style="margin-top:28px">{% if has_first %}Send a rewrite{% else %}Your answer{% endif %}</h3>
   {% if has_first %}<p class="mute small">You already sent your first draft. If you send a corrected version, it is marked again as a rewrite so you can see how much your band changed.</p>{% endif %}
-  <form method="post" class="form" id="sub-form">{% csrf_token %}
+  <div class="writebar{% if siblings|length > 1 %} below-nav{% endif %}" id="writebar">
+    <span class="wc" id="wc" data-min="{{ task.min_words }}">0 words</span><span class="mute small">/ {{ task.min_words }}+</span>
+    <span class="timer" id="timer" data-min="{{ task.minutes }}" data-key="timer-{{ task.pk }}-{{ user.pk }}"><span id="tleft">{{ task.minutes }}:00</span>
+      <button type="button" class="ghost" id="tbtn">Start {{ task.minutes }}-min timer</button><button type="button" class="ghost" id="treset" hidden>Reset</button></span>
+    <span class="small mute" id="saved">{% if draft %}Draft saved {{ draft.updated_at|date:"H:i" }}{% endif %}</span>
+  </div>
+  <form method="post" class="form" id="sub-form" data-draft-url="{% url 'save_draft' task.pk %}">{% csrf_token %}
     {{ form.essay.errors }}
+    {% if draft %}<p class="small mute">Your unsent answer from {{ draft.updated_at|date:"j M, H:i" }} is back in the box.</p>{% endif %}
     {{ form.essay }}
-    <p class="small mute" id="draft-note" hidden>Your unsent answer was kept from last time.</p>
-    <p class="small"><span class="wc" id="wc" data-min="{{ task.min_words }}">0 words</span> <span class="mute">(at least {{ task.min_words }})</span></p>
     <button id="send">Submit for marking</button>
   </form>
   {% endif %}
@@ -64,18 +69,46 @@
 (function(){
   const ta=document.getElementById('essay'), wc=document.getElementById('wc');
   if(!ta) return;
-  // Keep an unsent answer on this device, so moving between tasks never loses it
+  const form=document.getElementById('sub-form'), saved=document.getElementById('saved');
+  // Autosave: on this device at once, and on the server a moment after typing stops
   const DK='draft-{{ task.pk }}-{{ user.pk }}';
-  if(!ta.value && localStorage.getItem(DK)){ta.value=localStorage.getItem(DK);
-    const n=document.getElementById('draft-note'); if(n) n.hidden=false;}
-  ta.addEventListener('input',()=>{ta.value.trim()?localStorage.setItem(DK,ta.value):localStorage.removeItem(DK)});
-  const min=+wc.dataset.min;
-  const upd=()=>{const n=(ta.value.match(/[A-Za-z0-9'’-]+/g)||[]).length;wc.textContent=n+' words';wc.classList.toggle('low',n<min)};
+  if(!ta.value && localStorage.getItem(DK)) ta.value=localStorage.getItem(DK);
+  let t=null, last=ta.value;
+  const push=()=>{ if(ta.value===last) return; last=ta.value;
+    const fd=new FormData(); fd.append('text',ta.value);
+    fd.append('csrfmiddlewaretoken',form.querySelector('[name=csrfmiddlewaretoken]').value);
+    saved.textContent='Saving…';
+    fetch(form.dataset.draftUrl,{method:'POST',body:fd,credentials:'same-origin'}).then(r=>r.json())
+      .then(d=>{saved.textContent=d.saved?'Draft saved '+d.saved:''}).catch(()=>{saved.textContent='Saved on this device only'});
+  };
+  ta.addEventListener('input',()=>{ta.value.trim()?localStorage.setItem(DK,ta.value):localStorage.removeItem(DK);
+    clearTimeout(t); t=setTimeout(push,2500)});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden') push()});
+  // Word counter
+  const min=+wc.dataset.min, count=()=>(ta.value.match(/[A-Za-z0-9'’-]+/g)||[]).length;
+  const upd=()=>{const n=count();wc.textContent=n+' word'+(n===1?'':'s');wc.classList.toggle('low',n<min);wc.classList.toggle('ok',n>=min)};
   ta.addEventListener('input',upd);upd();
-  document.getElementById('sub-form').addEventListener('submit',e=>{
-    const n=(ta.value.match(/[A-Za-z0-9'’-]+/g)||[]).length;
+  // Timer (keeps running if the page is reloaded)
+  const tm=document.getElementById('timer'), left=document.getElementById('tleft'), btn=document.getElementById('tbtn'), rst=document.getElementById('treset');
+  const TK=tm.dataset.key, total=+tm.dataset.min*60;
+  let tick=null;
+  const fmt=s=>{const a=Math.abs(s);return (s<0?'+':'')+Math.floor(a/60)+':'+String(a%60).padStart(2,'0')};
+  const draw=()=>{const st=JSON.parse(localStorage.getItem(TK)||'null');
+    if(!st){left.textContent=fmt(total);tm.classList.remove('run','over');btn.textContent='Start '+tm.dataset.min+'-min timer';rst.hidden=true;return}
+    const used=st.paused?st.used:st.used+Math.floor((Date.now()-st.at)/1000), rem=total-used;
+    left.textContent=fmt(rem); tm.classList.toggle('run',!st.paused); tm.classList.toggle('over',rem<0);
+    btn.textContent=st.paused?'Continue':'Pause'; rst.hidden=false;};
+  btn.addEventListener('click',()=>{const st=JSON.parse(localStorage.getItem(TK)||'null');
+    if(!st) localStorage.setItem(TK,JSON.stringify({used:0,at:Date.now(),paused:false}));
+    else if(st.paused) localStorage.setItem(TK,JSON.stringify({used:st.used,at:Date.now(),paused:false}));
+    else localStorage.setItem(TK,JSON.stringify({used:st.used+Math.floor((Date.now()-st.at)/1000),paused:true}));
+    draw()});
+  rst.addEventListener('click',()=>{localStorage.removeItem(TK);draw()});
+  draw(); tick=setInterval(draw,1000);
+  form.addEventListener('submit',e=>{
+    const n=count();
     if(n<min && !confirm('Your answer has '+n+' words, under the '+min+' minimum. Send it anyway?')){e.preventDefault();return}
-    localStorage.removeItem(DK);
+    localStorage.removeItem(DK); localStorage.removeItem(TK); clearTimeout(t);
     document.getElementById('send').disabled=true;document.getElementById('send').textContent='Sending…';
   });
 })();

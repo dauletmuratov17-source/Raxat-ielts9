@@ -150,3 +150,28 @@ section.lesson{margin-top:26px}
 .prog{display:block;height:6px;border-radius:3px;background:var(--panel);margin:6px 0 2px;overflow:hidden}
 .prog i{display:block;height:100%;background:var(--teal)}
 .prog.big{height:8px;max-width:420px;margin:0 0 14px}
+/* radar chart */
+.radar{margin:6px 0 0;max-width:380px}
+.radar svg{width:100%;height:auto;overflow:visible}
+.radar .ring{fill:none;stroke:var(--line)}
+.radar .spoke{stroke:var(--line)}
+.radar text{font-size:10.5px;fill:var(--mute)}
+.radar .first{fill:color-mix(in srgb,var(--ochre) 22%,transparent);stroke:var(--ochre);stroke-width:2;stroke-dasharray:4 3}
+.radar .latest{fill:color-mix(in srgb,var(--blue) 25%,transparent);stroke:var(--blue);stroke-width:2.5}
+.radar .legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.radar .lf{background:var(--ochre)}.radar .ll{background:var(--blue)}
+.radar details table{font-size:13px}
+/* writing bar: word count, timer, autosave */
+.writebar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--bg);padding:8px 0;margin-bottom:6px}
+.writebar .wc{font-weight:600;font-size:16px}.wc.ok{color:var(--teal)}
+.timer{display:inline-flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+.timer #tleft{font-weight:600;min-width:3.2em}
+.timer button{min-height:34px;padding:2px 10px;font-size:14px}
+.timer.run #tleft{color:var(--blue)}.timer.over #tleft{color:var(--red)}
+.writebar.below-nav{top:56px}
+.fixfirst{border:2px solid var(--red);border-radius:12px;padding:14px 18px;margin:16px 0}
+.fixfirst h3{margin:0 0 6px}.fixfirst ol{margin:0 0 12px;padding-left:20px}.fixfirst li{margin:6px 0}
+.cmp{margin-top:16px}.cmp h3{margin:0 0 8px}.cmp table{font-size:14px}
+.diff{font-size:16px;white-space:normal}.diff ins{background:color-mix(in srgb,var(--teal) 15%,transparent)}
+.missing{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.missing .card{margin:0}
+.waiting{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-left:3px solid var(--red);background:var(--panel);border-radius:0 10px 10px 0;padding:12px 16px;margin:0 0 16px}.waiting form{margin:0}

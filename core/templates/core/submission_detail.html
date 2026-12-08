@@ -27,6 +27,29 @@
 <p class="small mute">{% if sub.cefr %}General English level: <b>{{ sub.cefr }}</b>{% endif %}{% if sub.article_use is not None %} · Article use: <b>{{ sub.article_use }}/10</b>{% endif %}{% if sub.is_overridden %} · Checked by your teacher{% endif %}</p>
 {% endif %}
 
+{% if fix %}
+<div class="fixfirst">
+  <h3>Fix these {{ fix|length }} thing{{ fix|length|pluralize }} first</h3>
+  <ol>{% for f in fix %}<li><b>{{ f.title }}</b>{% if f.count > 1 %} <span class="small mute">({{ f.count }} times)</span>{% endif %}
+    {% if f.original %}<br><span class="small"><s>{{ f.original }}</s> → <ins>{{ f.correction }}</ins></span>{% endif %}
+    {% if f.reason %}<br><span class="small mute">{{ f.reason }}</span>{% endif %}</li>{% endfor %}</ol>
+  {% if not user.is_teacher %}<a class="btn" href="{% url 'task_detail' sub.task.pk %}?rewrite=1#essay">Rewrite this answer</a>{% endif %}
+</div>
+{% endif %}
+
+{% if cmp %}
+<div class="card cmp">
+  <h3>Before and after: {{ cmp.before }} → {{ cmp.after }}</h3>
+  <div class="scroll"><table><tr><th></th>{% for r in cmp.rows %}<th class="num">{{ r.name }}</th>{% endfor %}<th class="num">Errors found</th></tr>
+    <tr><td class="small mute">First draft</td>{% for r in cmp.rows %}<td class="num">{{ r.before|floatformat:"-1" }}</td>{% endfor %}<td class="num">{{ cmp.errors_before }}</td></tr>
+    <tr><td class="small mute">Rewrite</td>{% for r in cmp.rows %}<td class="num">{{ r.after|floatformat:"-1" }} {% if r.delta > 0 %}<span class="up small">+{{ r.delta|floatformat:"-1" }}</span>{% elif r.delta < 0 %}<span class="down small">{{ r.delta|floatformat:"-1" }}</span>{% endif %}</td>{% endfor %}<td class="num">{{ cmp.errors_after }}</td></tr>
+  </table></div>
+  <details><summary class="small">What changed in the text</summary><div class="essay diff">{{ diff }}</div></details>
+</div>
+{% elif before %}
+<details class="card cmp"><summary><b>What changed since the first draft</b></summary><div class="essay diff">{{ diff }}</div></details>
+{% endif %}
+
 {% if sub.teacher_comment %}<div class="note" style="margin:14px 0"><b>Teacher's comment</b><br>{{ sub.teacher_comment|linebreaksbr }}</div>{% endif %}
 
 <div class="split" style="margin-top:20px">

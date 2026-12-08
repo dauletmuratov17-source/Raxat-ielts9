@@ -10,15 +10,15 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
 from django.urls import reverse
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import ai, schemes
+from . import ai, insights, schemes
 from .forms import (AddStudentForm, GroupForm, JoinGroupForm, LessonForm, LessonTaskFormSet, SetPasswordForm,
                     OverrideForm, StudentSignupForm, SubmissionForm, TaskForm)
-from .models import CRIT_KEYS, ClassGroup, Submission, Task, User
+from .models import CRIT_KEYS, ClassGroup, Draft, Submission, Task, User
 
 
 # ---------------------------------------------------------------- helpers
@@ -203,7 +203,14 @@ def submission_detail(request, pk):
             return redirect(sub)
 
     others = Submission.objects.filter(task=sub.task, student=sub.student).exclude(pk=sub.pk)
+    before = None
+    if sub.is_rewrite:
+        before = (Submission.objects.filter(task=sub.task, student=sub.student, submitted_at__lt=sub.submitted_at)
+                  .order_by("-submitted_at").first())
     return render(request, "core/submission_detail.html", {
+        "fix": insights.fix_first(sub) if sub.overall is not None else [],
+        "before": before, "cmp": insights.compare(before, sub) if before else None,
+        "diff": insights.word_diff(before.essay, sub.essay) if before else "",
         "ai_on": ai.ai_enabled(),
         "sub": sub, "form": form, "others": others, "fb": sub.feedback or {},
     })
@@ -299,8 +306,27 @@ def student_dashboard(request):
         "change": firsts[-1] - firsts[0] if len(firsts) > 1 else None,
         "done": sum(1 for r in task_rows if r["first"]),
         "errors": error_counts([s for s in marked if not s.is_rewrite]),
+        "radar": insights.student_radar(marked),
         "recent": subs[:5],
     })
+
+
+@login_required
+@require_POST
+def save_draft(request, pk):
+    """Autosave: keep the student's unsent answer on the server while they type."""
+    user = request.user
+    if user.is_teacher:
+        return JsonResponse({"ok": False}, status=403)
+    task = get_object_or_404(student_tasks(user), pk=pk)
+    text = request.POST.get("text", "")[:30000]
+    if text.strip():
+        d, _ = Draft.objects.update_or_create(task=task, student=user, defaults={"text": text})
+        when = timezone.localtime(d.updated_at).strftime("%H:%M")
+    else:
+        Draft.objects.filter(task=task, student=user).delete()
+        when = ""
+    return JsonResponse({"ok": True, "saved": when})
 
 
 @login_required
@@ -313,13 +339,20 @@ def task_detail(request, pk):
     mine = Submission.objects.filter(task=task, student=user).order_by("submitted_at") if not user.is_teacher else []
     has_first = any(not s.is_rewrite for s in mine)
 
-    form = SubmissionForm(request.POST or None)
+    draft = None if user.is_teacher else Draft.objects.filter(task=task, student=user).first()
+    initial = {}
+    if draft and draft.text.strip():
+        initial["essay"] = draft.text
+    elif request.GET.get("rewrite") and mine:
+        initial["essay"] = list(mine)[-1].essay  # start the rewrite from the last version
+    form = SubmissionForm(request.POST or None, initial=initial)
     if request.method == "POST" and not user.is_teacher and form.is_valid():
         essay = form.cleaned_data["essay"].strip()
         sub = Submission.objects.create(
             task=task, student=user, essay=essay,
             word_count=count_words(essay), is_rewrite=has_first,
         )
+        Draft.objects.filter(task=task, student=user).delete()
         if ai.ai_enabled():
             ai.mark_in_background(sub.pk)
         else:  # no AI key: the teacher (with Claude's help) marks it
@@ -334,7 +367,7 @@ def task_detail(request, pk):
         if not user.is_teacher:
             done_ids = set(user.submissions.filter(task__in=siblings).values_list("task_id", flat=True))
     return render(request, "core/student/task_detail.html", {
-        "siblings": siblings, "done_ids": done_ids,
+        "siblings": siblings, "done_ids": done_ids, "draft": draft if draft and draft.text.strip() else None,
         "task": task, "form": form, "mine": mine, "has_first": has_first,
         "targets": [l.strip() for l in task.target_language.splitlines() if l.strip()],
     })
@@ -373,7 +406,82 @@ def teacher_dashboard(request):
         "to_review": [s for s in subs if s.status == Submission.FAILED][:10],
         "recent": subs[:12],
         "errors": error_counts(marked_firsts),
+        **waiting_info(user),
     })
+
+
+SERVICE_WORKER = """
+// Lets the site be installed on the home screen. Pages always come fresh from the server;
+// if there is no internet, a short offline message is shown instead.
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  if (e.request.mode !== 'navigate') return;
+  e.respondWith(fetch(e.request).catch(() => new Response(
+    '<meta name=viewport content="width=device-width"><body style="font:18px system-ui;padding:40px">' +
+    '<h2>No internet connection</h2><p>Your draft is saved on this phone. Connect and try again.</p>',
+    {headers: {'Content-Type': 'text/html'}})));
+});
+"""
+
+
+def service_worker(request):
+    return HttpResponse(SERVICE_WORKER, content_type="application/javascript")
+
+
+def waiting_subs(user):
+    return [s for s in teacher_submissions(user).filter(status=Submission.FAILED) if s.overall is None]
+
+
+def waiting_info(user):
+    return {"n_waiting": len(waiting_subs(user)), "ai_on": ai.ai_enabled()}
+
+
+@teacher_required
+@require_POST
+def mark_all_waiting(request):
+    subs = waiting_subs(request.user)
+    if not ai.ai_enabled():
+        messages.info(request, f"{len(subs)} essays are waiting. Automatic marking is off, so tell Claude "
+                               f"“check the essays” and they will all be marked.")
+    else:
+        for s in subs:
+            Submission.objects.filter(pk=s.pk).update(status=Submission.PENDING, error="")
+            ai.mark_in_background(s.pk)
+        messages.success(request, f"Marking {len(subs)} essays now. Refresh in a minute or two.")
+    return redirect(request.POST.get("next") or "submission_list")
+
+
+def missing_work(request, students, tasks, subs, limit=6):
+    """Per lesson (or single task): who hasn't sent their work yet, with a reminder ready to paste."""
+    sent = {(s.student_id, s.task_id) for s in subs}
+    units = {}
+    for t in tasks:
+        if not t.is_published:
+            continue
+        key = ("L", t.lesson) if t.lesson else ("T", t.pk)
+        units.setdefault(key, []).append(t)
+    out = []
+    for key, ts in units.items():
+        if key[0] == "L":
+            name = f"Lesson {key[1]}" + (f": {ts[0].lesson_title}" if ts[0].lesson_title else "")
+            url = request.build_absolute_uri(reverse("student_lesson", args=[key[1]]))
+        else:
+            name = f"{ts[0].short_label} {ts[0].title}"
+            url = request.build_absolute_uri(reverse("task_detail", args=[ts[0].pk]))
+        due = max((t.due_date for t in ts if t.due_date), default=None)
+        waiting = []
+        for st in students:
+            done = sum(1 for t in ts if (st.pk, t.pk) in sent)
+            if done < len(ts):
+                waiting.append({"name": st.display_name, "done": done, "total": len(ts)})
+        names = ", ".join(w["name"] + (f" ({w['done']}/{w['total']})" if w["total"] > 1 else "") for w in waiting)
+        text = (f"Reminder: {name}" + (f" is due {due:%d %B}" if due else "") + ".\n"
+                f"Still waiting for: {names}.\nOpen it here: {url}")
+        out.append({"name": name, "due": due, "total": len(ts), "waiting": waiting, "sent": len(students) - len(waiting),
+                    "text": text, "order": (key[0] == "L", key[1] if key[0] == "L" else ts[0].created_at.timestamp())})
+    out.sort(key=lambda u: u["order"], reverse=True)
+    return out[:limit]
 
 
 @teacher_required
@@ -442,10 +550,12 @@ def teacher_group(request, pk):
                 shown = f"{avg:.0f}%"
             crit.append({"name": names[k], "count": shown, "pct": round(avg), "v": avg})
     crit.sort(key=lambda c: c["v"])
+    missing = missing_work(request, students, tasks, subs)
     join_url = request.build_absolute_uri(f"/signup/?code={group.join_code}")
     return render(request, "core/teacher/group.html", {
         "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
         "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
+        "radar": insights.group_radar(firsts), "missing": missing,
         "is_percent": not as_band, "scheme_names": sorted({s.task.scheme["name"] for s in firsts}),
         "rename_form": GroupForm(instance=group), "add_form": add_form, "students": students,
     })
@@ -478,6 +588,7 @@ def teacher_student(request, pk):
         "chart_names_json": json.dumps(chart_names([s for s in marked if not s.is_rewrite])),
         "is_percent": not all(s.is_ielts for s in marked),
         "errors": error_counts([s for s in marked if not s.is_rewrite]),
+        "radar": insights.student_radar(marked),
         "groups": student.class_groups.all(),
         "target_choices": [f"{b / 2:.1f}" for b in range(18, 7, -1)],
     })
@@ -719,6 +830,7 @@ def submission_list(request):
         "subs": qs[:300], "groups": groups, "tasks": tasks,
         "f": {"group": g or "", "task": t or "", "status": st or ""},
         "statuses": Submission.STATUS_CHOICES,
+        **waiting_info(request.user),
     })
 
 

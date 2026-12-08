@@ -12,6 +12,10 @@
   <div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"{% if is_percent %} data-percent="1"{% endif %} data-names="{{ chart_names_json }}"></div>
   <div class="legend"></div>
 
+  <h3 style="margin-top:26px">Strengths and weaknesses</h3>
+  <p class="mute small">Six areas of writing{% if radar.latest %}: the dashed shape is the first homework, the blue shape the latest. Bigger is better{% endif %}.</p>
+  {% include "core/_radar.html" %}
+
   <h3 style="margin-top:28px">All submissions</h3>
   {% if subs %}
   <div class="scroll"><table class="stack">

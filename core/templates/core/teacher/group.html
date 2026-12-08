@@ -31,7 +31,7 @@
 
 <div style="display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:10px;margin-top:28px">
   <h2 style="margin:0">Register</h2>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{% url 'task_list' %}?g={{ group.pk }}">This group's homework ({{ tasks|length }})</a><a class="btn" href="{% url 'task_new' %}?group={{ group.pk }}">New homework for this group</a></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{% url 'task_list' %}?g={{ group.pk }}">This group's homework ({{ tasks|length }})</a><a class="btn" href="{% url 'lesson_new' %}?group={{ group.pk }}">New lesson homework</a></div>
 </div>
 <p class="mute small">Result for each homework (first drafts): the band for IELTS work, the score for other work. A small green number shows how much a rewrite changed it. Click a student for their progress.</p>
 {% if not tasks %}<div class="empty">No homework is given to this group yet. <a href="{% url 'task_new' %}?group={{ group.pk }}">Post the first task for {{ group.name }}</a>.</div>
@@ -54,6 +54,24 @@
 </table></div>
 {% endif %}
 
+{% if missing and students %}
+<h2 style="margin-top:34px">Who hasn't sent their homework</h2>
+<p class="mute small">The newest homework first. “Copy reminder” copies a message you can paste into your Telegram group.</p>
+<div class="missing">
+{% for m in missing %}
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:start">
+      <div><b>{{ m.name }}</b><br><span class="small mute">{{ m.sent }}/{{ students|length }} sent{% if m.total > 1 %} everything{% endif %}{% if m.due %} · due {{ m.due|date:"d M" }}{% endif %}</span></div>
+      {% if m.waiting %}<button type="button" class="ghost copy" data-text="{{ m.text }}">Copy reminder</button>{% endif %}
+    </div>
+    {% if m.waiting %}<p style="margin:8px 0 0">{% for w in m.waiting %}<span class="chip miss">{{ w.name }}{% if w.total > 1 %} · {{ w.done }}/{{ w.total }}{% endif %}</span>{% endfor %}</p>
+    {% else %}<p class="up small" style="margin:8px 0 0">Everyone has sent it ✓</p>{% endif %}
+  </div>
+{% endfor %}
+</div>
+<script>document.querySelectorAll('button.copy').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard.writeText(b.dataset.text).then(()=>{const t=b.textContent;b.textContent='Copied ✓';setTimeout(()=>b.textContent=t,1800)})}))</script>
+{% endif %}
+
 <h2 style="margin-top:34px">Group progress</h2>
 <div class="split">
   <section>
@@ -64,7 +82,10 @@
   <aside>
     <h3>Average score by criterion, weakest first</h3>
     {% if crit %}{% for e in crit %}<div class="bar b"><span>{{ e.name }}</span><div><i style="width:{{ e.pct }}%"></i></div><b>{{ e.count }}</b></div>{% endfor %}{% else %}<p class="mute small">Nothing yet.</p>{% endif %}
-    <h3 style="margin-top:22px">Most common errors</h3>
+    <h3 style="margin-top:22px">Strengths and weaknesses</h3>
+    <p class="mute small">Group average in six areas{% if radar.latest %}: each student's first homework (dashed) against their latest (blue){% endif %}.</p>
+    {% include "core/_radar.html" %}
+    <h3 style="margin-top:22px">Most common errors in this group</h3>
     {% include "core/_errors.html" %}
   </aside>
 </div>

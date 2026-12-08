@@ -135,6 +135,13 @@ class Task(models.Model):
         return f"{self.kind['prefix']}·{self.number}"
 
     @property
+    def minutes(self):
+        """Suggested writing time for the timer."""
+        if self.is_part:
+            return {"intro_overview": 10, "intro": 8, "body": 12}.get(self.focus, 10)
+        return {1: 20, 2: 40, 3: 15, 4: 20, 5: 40, 6: 30}.get(self.task_type, 30)
+
+    @property
     def min_words(self):
         return self.word_min or self.focus_info["words"] or self.kind["words"]
 
@@ -233,3 +240,14 @@ class Submission(models.Model):
     @property
     def is_overridden(self):
         return any(getattr(self, f"t_{k}") is not None for k in CRIT_KEYS)
+
+
+class Draft(models.Model):
+    """A student's unsent answer, saved while they type so it is never lost."""
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="drafts")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="drafts")
+    text = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("task", "student")]

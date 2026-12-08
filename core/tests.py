@@ -383,7 +383,7 @@ class HomeworkByGroupTests(TestCase):
                                    "groups": [self.ml.pk], "is_published": "on"})
         self.assertRedirects(r, reverse("task_list") + f"?g={self.ml.pk}")
         self.assertTrue(self.ml.tasks.filter(title="Birthday").exists())
-        self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "New homework for this group")
+        self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "New lesson homework")
 
 
 def png(name="chart.png"):
@@ -474,3 +474,88 @@ class DoubleSaveTests(LessonHomeworkTests):
         self.post_lesson()
         self.post_lesson(**{"t-TOTAL_FORMS": 1, "t-0-question": "", "t-0-image": png("new.png"), "pictures": []})
         self.assertEqual(Task.objects.count(), 4)
+
+
+@override_settings(ANTHROPIC_API_KEY="")
+class ImprovementTests(TestCase):
+    def setUp(self):
+        self.t = User.objects.create_user("teach", password="x" * 8, role=User.TEACHER)
+        self.s = User.objects.create_user("stud", password="x" * 8, first_name="Aru")
+        self.s2 = User.objects.create_user("stud2", password="x" * 8, first_name="Bek")
+        self.g = ClassGroup.objects.create(name="G", teacher=self.t)
+        self.g.students.add(self.s, self.s2)
+        self.task = Task.objects.create(task_type=2, number=1, title="Cities", question="Discuss", lesson=1)
+        self.task.groups.add(self.g)
+        self.task2 = Task.objects.create(task_type=2, number=2, title="Work", question="Discuss", lesson=1)
+        self.task2.groups.add(self.g)
+
+    def marked(self, task=None, is_rewrite=False, essay="Cities are big and many people live in them.", **bands):
+        sub = Submission.objects.create(task=task or self.task, student=self.s, essay=essay, word_count=120,
+                                        is_rewrite=is_rewrite)
+        data = dict(FAKE)
+        for k, v in bands.items():
+            data[k] = {"band": v, "comment": "c"}
+        ai.apply_result(sub, ai.validate_result(data, "ielts"))
+        sub.refresh_from_db()
+        return sub
+
+    def test_draft_autosave_and_restore(self):
+        self.client.force_login(self.s)
+        url = reverse("task_detail", args=[self.task.pk])
+        r = self.client.post(reverse("save_draft", args=[self.task.pk]), {"text": "My half answer"})
+        self.assertTrue(r.json()["saved"])
+        r = self.client.get(url)
+        self.assertContains(r, "My half answer")
+        self.assertContains(r, "Start 40-min timer")
+        self.client.post(url, {"essay": "word " * 260})
+        self.assertFalse(self.s.drafts.exists())
+        # a teacher can't save drafts
+        self.client.force_login(self.t)
+        self.assertEqual(self.client.post(reverse("save_draft", args=[self.task.pk]), {"text": "x"}).status_code, 403)
+
+    def test_fix_first_rewrite_and_compare(self):
+        first = self.marked()
+        self.client.force_login(self.s)
+        r = self.client.get(first.get_absolute_url())
+        self.assertContains(r, "Fix these 3 things first")
+        self.assertContains(r, "Plurals and countability")
+        self.assertContains(r, "Rewrite this answer")
+        r = self.client.get(reverse("task_detail", args=[self.task.pk]) + "?rewrite=1")
+        self.assertContains(r, "Cities are big and many people live in them.")
+        second = self.marked(is_rewrite=True, essay="Cities are large and millions of people live in them.",
+                             grammatical_range_and_accuracy=6.5)
+        r = self.client.get(second.get_absolute_url())
+        self.assertContains(r, "Before and after")
+        self.assertContains(r, "+1")
+        self.assertContains(r, "<ins>large</ins>")
+
+    def test_radar_charts(self):
+        self.marked()
+        self.marked(task=self.task2, task_achievement_or_response=8)
+        self.client.force_login(self.s)
+        r = self.client.get(reverse("student_dashboard"))
+        self.assertContains(r, 'class="radar"')
+        self.assertContains(r, "Grammar accuracy")
+        self.assertContains(r, 'class="latest"')
+        self.client.force_login(self.t)
+        self.assertContains(self.client.get(reverse("teacher_group", args=[self.g.pk])), "Vocabulary accuracy")
+        self.assertContains(self.client.get(reverse("teacher_student", args=[self.s.pk])), 'class="radar"')
+
+    def test_missing_work_and_waiting(self):
+        Submission.objects.create(task=self.task, student=self.s, essay="x", word_count=1, status=Submission.FAILED)
+        self.client.force_login(self.t)
+        r = self.client.get(reverse("teacher_group", args=[self.g.pk]))
+        self.assertContains(r, "sent their homework")
+        self.assertContains(r, "Copy reminder")
+        self.assertContains(r, "Bek")
+        self.assertContains(r, "1/2")
+        r = self.client.get(reverse("teacher_dashboard"))
+        self.assertContains(r, "1 essay waiting to be marked")
+        r = self.client.post(reverse("mark_all_waiting"), follow=True)
+        self.assertContains(r, "check the essays")
+
+    def test_installable(self):
+        r = self.client.get("/sw.js")
+        self.assertEqual(r["Content-Type"], "application/javascript")
+        self.client.force_login(self.s)
+        self.assertContains(self.client.get(reverse("student_dashboard")), "manifest.webmanifest")

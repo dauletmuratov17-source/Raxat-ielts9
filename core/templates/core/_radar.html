@@ -1,0 +1,20 @@
+{% if radar %}
+<figure class="radar">
+  <svg viewBox="0 0 {{ radar.size }} {{ radar.size }}" role="img" aria-label="Strengths and weaknesses in six areas">
+    {% for ring in radar.rings %}<polygon points="{{ ring }}" class="ring"/>{% endfor %}
+    {% for a in radar.axes %}<line x1="{{ radar.c }}" y1="{{ radar.c }}" x2="{{ a.x }}" y2="{{ a.y }}" class="spoke"/>
+    <text x="{{ a.lx }}" y="{{ a.ly }}" text-anchor="{{ a.anchor }}">{{ a.name }}</text>{% endfor %}
+    <polygon points="{{ radar.first }}" class="first"/>
+    {% if radar.latest %}<polygon points="{{ radar.latest }}" class="latest"/>{% endif %}
+  </svg>
+  <figcaption class="legend rlegend">
+    <span><i class="lf"></i>{% if radar.latest %}First{% else %}So far{% endif %}</span>{% if radar.latest %}<span><i class="ll"></i>Latest</span>{% endif %}
+  </figcaption>
+  <details class="small"><summary>See the numbers</summary>
+    <table><tr><th>Area</th><th class="num">{% if radar.latest %}First{% else %}Score{% endif %}</th>{% if radar.latest %}<th class="num">Latest</th>{% endif %}</tr>
+    {% for a in radar.axes %}<tr><td>{{ a.name }}</td><td class="num">{{ a.first }}%</td>{% if radar.latest %}<td class="num">{{ a.latest }}%</td>{% endif %}</tr>{% endfor %}
+    </table>
+    <p class="mute">The first four are the marking criteria as a share of the top score. Grammar and vocabulary accuracy go down with every error found per 100 words.</p>
+  </details>
+</figure>
+{% else %}<p class="mute small">The chart appears after the first marked homework.</p>{% endif %}

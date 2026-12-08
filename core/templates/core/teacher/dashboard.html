@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}{% load ielts %}
 {% block title %}Overview{% endblock %}
 {% block content %}
+{% include "core/teacher/_waiting.html" %}
 <div class="stats">
   <div class="stat"><b>{{ n_students }}</b>students</div>
   <div class="stat"><b>{{ n_subs }}</b>pieces submitted</div>

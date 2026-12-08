@@ -11,9 +11,11 @@ urlpatterns = [
     path("password/", auth_views.PasswordChangeView.as_view(success_url="/"), name="password_change"),
 
     # Student
+    path("sw.js", views.service_worker, name="service_worker"),
     path("my/", views.student_dashboard, name="student_dashboard"),
     path("my/lessons/<int:lesson>/", views.student_lesson, name="student_lesson"),
     path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
+    path("tasks/<int:pk>/draft/", views.save_draft, name="save_draft"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission_detail"),
     path("submissions/<int:pk>/status/", views.submission_status, name="submission_status"),
 
@@ -22,6 +24,7 @@ urlpatterns = [
     path("teacher/groups/<int:pk>/", views.teacher_group, name="teacher_group"),
     path("teacher/students/<int:pk>/", views.teacher_student, name="teacher_student"),
     path("teacher/tasks/", views.task_list, name="task_list"),
+    path("teacher/mark-all/", views.mark_all_waiting, name="mark_all_waiting"),
     path("teacher/tasks/new/", views.task_edit, name="task_new"),
     path("teacher/tasks/lesson/new/", views.lesson_new, name="lesson_new"),
     path("teacher/tasks/<int:pk>/edit/", views.task_edit, name="task_edit"),

@@ -2,6 +2,7 @@
 {% block title %}Submissions{% endblock %}
 {% block content %}
 <h2>Submissions</h2>
+{% include "core/teacher/_waiting.html" %}
 <form method="get" class="filters">
   <div><label>Group</label><select name="group" onchange="this.form.submit()"><option value="">All groups</option>{% for g in groups %}<option value="{{ g.pk }}" {% if f.group == g.pk|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
   <div><label>Task</label><select name="task" onchange="this.form.submit()"><option value="">All tasks</option>{% for t in tasks %}<option value="{{ t.pk }}" {% if f.task == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.short_label }} {{ t.title|truncatechars:30 }}</option>{% endfor %}</select></div>
