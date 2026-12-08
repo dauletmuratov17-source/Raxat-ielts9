@@ -1,0 +1,19 @@
+{% load ielts %}  <div class="scroll"><table class="stack">
+    <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Status</th><th class="num">Result</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><span class="tag">{{ r.task.short_label }}</span></td>
+        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a>{% if r.task.is_part %}<div class="small mute">{{ r.task.focus_info.label|cut:" (Task 1 reports)"|cut:" (Task 2 essays)" }}</div>{% endif %}</td>
+        <td class="small">{{ r.task.due_date|date:"d M"|default:"–" }}</td>
+        <td class="small">
+          {% if not r.first %}<span class="tag wait">To do</span>
+          {% elif r.latest.status == 'pending' %}Being marked…
+          {% elif r.latest.status == 'failed' %}With your teacher
+          {% else %}Marked{% if r.count > 1 %} · rewrite sent{% endif %}{% endif %}
+        </td>
+        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{% url 'submission_detail' r.first.pk %}"><span class="cell" style="{{ r.first.percent|shade }}">{{ r.first.overall_display }}</span></a>{% else %}–{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>

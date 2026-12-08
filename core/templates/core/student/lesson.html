@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}
+{% block title %}Lesson {{ sec.lesson }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'student_dashboard' %}">← All my homework</a></p>
+<h2>Lesson {{ sec.lesson }}{% if sec.title %}: {{ sec.title }}{% endif %}</h2>
+<p class="mute small">{{ sec.done }}/{{ sec.rows|length }} done{% if sec.due %} · due {{ sec.due|date:"j F" }}{% endif %}</p>
+<div class="prog big"><i style="width:{{ sec.pct }}%"></i></div>
+{% include "core/student/_task_table.html" with rows=sec.rows %}
+{% endblock %}

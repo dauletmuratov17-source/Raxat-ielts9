@@ -25,29 +25,21 @@
 <section>
   <h2>Homework</h2>
   {% if task_rows %}
-  {% for sec in task_sections %}
-  {% if sec.lesson %}<h3 class="lesson-h">Lesson {{ sec.lesson }}{% if sec.title %}: {{ sec.title }}{% endif %} <span class="small mute">{{ sec.done }}/{{ sec.rows|length }} done</span></h3>
-  {% elif task_sections|length > 1 %}<h3 class="lesson-h">Other homework</h3>{% endif %}
-  <div class="scroll"><table class="stack">
-    <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Status</th><th class="num">Result</th></tr></thead>
-    <tbody>
-    {% for r in sec.rows %}
-      <tr>
-        <td><span class="tag">{{ r.task.short_label }}</span></td>
-        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a>{% if r.task.is_part %}<div class="small mute">{{ r.task.focus_info.label|cut:" (Task 1 reports)"|cut:" (Task 2 essays)" }}</div>{% endif %}</td>
-        <td class="small">{{ r.task.due_date|date:"d M"|default:"–" }}</td>
-        <td class="small">
-          {% if not r.first %}<span class="tag wait">To do</span>
-          {% elif r.latest.status == 'pending' %}Being marked…
-          {% elif r.latest.status == 'failed' %}With your teacher
-          {% else %}Marked{% if r.count > 1 %} · rewrite sent{% endif %}{% endif %}
-        </td>
-        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{% url 'submission_detail' r.first.pk %}"><span class="cell" style="{{ r.first.percent|shade }}">{{ r.first.overall_display }}</span></a>{% else %}–{% endif %}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-  {% endfor %}
+  <div class="lessons">
+  {% for sec in task_sections %}{% if sec.lesson %}
+    <a class="lesson-card{% if sec.all_done %} done{% endif %}" href="{% url 'student_lesson' sec.lesson %}">
+      <span class="ln">Lesson {{ sec.lesson }}</span>
+      <b>{{ sec.title|default:"Homework" }}</b>
+      <span class="small mute">{{ sec.rows|length }} task{{ sec.rows|length|pluralize }}{% if sec.due %} · due {{ sec.due|date:"d M" }}{% endif %}</span>
+      <span class="prog"><i style="width:{{ sec.pct }}%"></i></span>
+      <span class="small">{% if sec.all_done %}All done ✓{% elif sec.done %}{{ sec.done }}/{{ sec.rows|length }} done{% else %}<span class="down">Not started</span>{% endif %}</span>
+    </a>
+  {% endif %}{% endfor %}
+  </div>
+  {% for sec in task_sections %}{% if not sec.lesson %}
+  {% if task_sections|length > 1 %}<h3 class="lesson-h">Other homework</h3>{% endif %}
+  {% include "core/student/_task_table.html" with rows=sec.rows %}
+  {% endif %}{% endfor %}
   {% else %}
     <div class="empty">No homework yet. {% if groups %}Your teacher hasn't posted any tasks for your group.{% else %}Join your group first.{% endif %}</div>
   {% endif %}

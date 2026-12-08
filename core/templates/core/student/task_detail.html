@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}{% load ielts %}
 {% block title %}{{ task.short_label }} {{ task.title }}{% endblock %}
 {% block content %}
-<p class="small"><a href="{% if user.is_teacher %}{% url 'task_list' %}{% else %}{% url 'student_dashboard' %}{% endif %}">← Back</a></p>
+<p class="small"><a href="{% if user.is_teacher %}{% url 'task_list' %}{% elif task.lesson %}{% url 'student_lesson' task.lesson %}{% else %}{% url 'student_dashboard' %}{% endif %}">← {% if task.lesson and not user.is_teacher %}Lesson {{ task.lesson }}{% else %}Back{% endif %}</a></p>
 <h2><span class="tag">{{ task.short_label }}</span> {{ task.title }}</h2>
 <p class="mute small">{% if task.lesson %}Lesson {{ task.lesson }}{% if task.lesson_title %}: {{ task.lesson_title }}{% endif %} · {% endif %}{{ task.get_task_type_display }}{% if task.due_date %} · due {{ task.due_date|date:"j F" }}{% endif %}</p>
 {% if siblings|length > 1 %}

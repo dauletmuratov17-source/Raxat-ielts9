@@ -30,7 +30,7 @@
       <a href="{% url 'submission_list' %}" class="{% if u == 'submission_list' or u == 'submission_detail' %}on{% endif %}">Submissions</a>
       <a href="{% url 'admin:index' %}">Admin</a>
     {% else %}
-      <a href="{% url 'student_dashboard' %}" class="{% if u == 'student_dashboard' %}on{% endif %}">My homework</a>
+      <a href="{% url 'student_dashboard' %}" class="{% if u == 'student_dashboard' or u == 'student_lesson' or u == 'task_detail' %}on{% endif %}">My homework</a>
     {% endif %}
   </nav>{% endwith %}
   {% endif %}

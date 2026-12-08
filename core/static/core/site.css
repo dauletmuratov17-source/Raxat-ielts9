@@ -141,3 +141,12 @@ section.lesson{margin-top:26px}
 #id_groups,.lesson-form ul{list-style:none;padding:0}
 .lesson-h{margin:22px 0 6px;font-size:18px}.lesson-h .small{font-family:"Inter Tight",system-ui,sans-serif;font-weight:400}
 .lesson-nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin:0 0 10px;box-shadow:0 1px 0 var(--line)}
+.lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:10px 0 8px}
+.lesson-card{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--ink);text-decoration:none;background:var(--bg)}
+.lesson-card:hover{border-color:var(--ink)}
+.lesson-card .ln{font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.lesson-card b{font:600 19px/1.2 Newsreader,Georgia,serif}
+.lesson-card.done{border-color:var(--teal)}
+.prog{display:block;height:6px;border-radius:3px;background:var(--panel);margin:6px 0 2px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--teal)}
+.prog.big{height:8px;max-width:420px;margin:0 0 14px}

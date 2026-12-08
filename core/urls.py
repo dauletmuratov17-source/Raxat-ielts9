@@ -12,6 +12,7 @@ urlpatterns = [
 
     # Student
     path("my/", views.student_dashboard, name="student_dashboard"),
+    path("my/lessons/<int:lesson>/", views.student_lesson, name="student_lesson"),
     path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission_detail"),
     path("submissions/<int:pk>/status/", views.submission_status, name="submission_status"),

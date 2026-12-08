@@ -219,6 +219,51 @@ def submission_status(request, pk):
 
 # ---------------------------------------------------------------- student
 
+def student_task_rows(user, tasks, subs=None):
+    subs = list(user.submissions.select_related("task")) if subs is None else subs
+    by_task = {}
+    for s in sorted(subs, key=lambda s: s.submitted_at):
+        by_task.setdefault(s.task_id, []).append(s)
+    rows = []
+    for t in tasks:
+        mine = by_task.get(t.id, [])
+        first = next((s for s in mine if not s.is_rewrite), None)
+        rows.append({"task": t, "first": first, "count": len(mine), "latest": mine[-1] if mine else None})
+    return rows
+
+
+def lesson_groups(task_rows):
+    """Student homework split into lessons, newest first; homework without a lesson last."""
+    lessons = {}
+    for r in task_rows:
+        t = r["task"]
+        sec = lessons.setdefault(t.lesson or 0, {"lesson": t.lesson, "title": "", "rows": [], "done": 0,
+                                                 "due": None, "marked": 0})
+        sec["rows"].append(r)
+        sec["title"] = sec["title"] or t.lesson_title
+        sec["done"] += 1 if r["first"] else 0
+        sec["marked"] += 1 if r["first"] and r["first"].overall is not None else 0
+        if t.due_date and (sec["due"] is None or t.due_date > sec["due"]):
+            sec["due"] = t.due_date
+    out = [lessons[k] for k in sorted(lessons, key=lambda k: -k)]
+    for sec in out:
+        sec["all_done"] = sec["done"] == len(sec["rows"])
+        sec["pct"] = round(100 * sec["done"] / len(sec["rows"]))
+    return out
+
+
+@login_required
+def student_lesson(request, lesson):
+    user = request.user
+    if user.is_teacher:
+        return redirect("task_list")
+    rows = student_task_rows(user, student_tasks(user).filter(lesson=lesson).order_by("number"))
+    if not rows:
+        raise Http404
+    sec = lesson_groups(rows)[0]
+    return render(request, "core/student/lesson.html", {"sec": sec})
+
+
 @login_required
 def student_dashboard(request):
     user = request.user
@@ -230,24 +275,9 @@ def student_dashboard(request):
         messages.success(request, f"You joined {join_form.group.name}.")
         return redirect("student_dashboard")
 
-    tasks = list(student_tasks(user))
     subs = list(user.submissions.select_related("task"))
-    by_task = {}
-    for s in sorted(subs, key=lambda s: s.submitted_at):
-        by_task.setdefault(s.task_id, []).append(s)
-    task_rows = []
-    for t in tasks:
-        mine = by_task.get(t.id, [])
-        first = next((s for s in mine if not s.is_rewrite), None)
-        task_rows.append({"task": t, "first": first, "count": len(mine), "latest": mine[-1] if mine else None})
-    lessons = {}
-    for r in task_rows:
-        t = r["task"]
-        sec = lessons.setdefault(t.lesson or 0, {"lesson": t.lesson, "title": "", "rows": [], "done": 0})
-        sec["rows"].append(r)
-        sec["title"] = sec["title"] or t.lesson_title
-        sec["done"] += 1 if r["first"] else 0
-    task_sections = [lessons[k] for k in sorted(lessons, key=lambda k: -k)]
+    task_rows = student_task_rows(user, student_tasks(user), subs)
+    task_sections = lesson_groups(task_rows)
 
     marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
     points = progress_points(marked)
