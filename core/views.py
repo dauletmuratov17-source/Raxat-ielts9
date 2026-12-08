@@ -562,6 +562,19 @@ def next_lesson_number(user, group=None):
     return (qs.aggregate(m=Max("lesson"))["m"] or 0) + 1
 
 
+def _just_saved(d, items):
+    """True when the same lesson was saved in the last few minutes (a double click on Save)."""
+    recent = Task.objects.filter(lesson=d["lesson"], task_type=d["task_type"], groups__in=list(d["groups"]),
+                                 created_at__gte=timezone.now() - timezone.timedelta(minutes=5)).distinct()
+    def seen(q, img):
+        same = recent.filter(question=(q or d["common_question"].strip()))
+        if img:
+            stem = img.name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+            same = same.filter(image__contains=stem)
+        return same.exists()
+    return recent.count() >= len(items) and all(seen(q, i) for _t, q, i in items)
+
+
 @teacher_required
 def lesson_new(request):
     """Post one lesson's homework: several tasks at once, each with its own question and picture."""
@@ -597,6 +610,9 @@ def lesson_new(request):
         elif not common and any(not q for _t, q, _i in items):
             form.add_error("common_question", "Some tasks have a picture but no question. Write a question for "
                                               "every task here, or type one below each picture.")
+        elif _just_saved(d, items):
+            messages.info(request, f"Lesson {d['lesson']} was already saved a moment ago, so it wasn't saved twice.")
+            return redirect(homework_url(for_group.pk if for_group else d["groups"][0].pk))
         else:
             groups = list(d["groups"])
             same = Task.objects.filter(lesson=d["lesson"], groups__in=groups).distinct()

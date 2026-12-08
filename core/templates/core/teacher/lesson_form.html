@@ -5,7 +5,7 @@
 <h2>{% if adding_to %}Add tasks to Lesson {{ adding_to.lesson }}{% else %}New lesson homework{% endif %}{% if for_group %} <span class="tag">{{ for_group.name }}</span>{% endif %}</h2>
 <p class="mute small" style="max-width:780px">Post all of one lesson's homework at once. Every task gets its own question and picture, and students see them together as Lesson 1, task 1, 2, 3 and so on.</p>
 
-<form method="post" enctype="multipart/form-data" class="form lesson-form" style="max-width:820px">{% csrf_token %}
+<form method="post" enctype="multipart/form-data" onsubmit="var b=this.querySelector('button:not([type=button])');if(b.disabled)return false;b.disabled=true;b.textContent='Saving…'" class="form lesson-form" style="max-width:820px">{% csrf_token %}
   {{ form.non_field_errors }}
   <fieldset><legend>1. The lesson</legend>
     <div class="fgrid">

@@ -456,3 +456,15 @@ class LessonHomeworkTests(TestCase):
         ids = list(Task.objects.values_list("pk", flat=True))
         self.client.post(reverse("task_list"), {"task": ids, "group": g2.pk})
         self.assertEqual(g2.tasks.count(), 3)
+
+
+class DoubleSaveTests(LessonHomeworkTests):
+    def test_double_click_saves_once(self):
+        self.post_lesson()
+        r = self.post_lesson()
+        self.assertEqual(Task.objects.count(), 3)
+
+    def test_adding_new_pictures_soon_after_is_allowed(self):
+        self.post_lesson()
+        self.post_lesson(**{"t-TOTAL_FORMS": 1, "t-0-question": "", "t-0-image": png("new.png"), "pictures": []})
+        self.assertEqual(Task.objects.count(), 4)
