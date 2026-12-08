@@ -21,6 +21,7 @@
   <form method="post" class="form" id="sub-form">{% csrf_token %}
     {{ form.essay.errors }}
     {{ form.essay }}
+    <p class="small mute" id="draft-note" hidden>Your unsent answer was kept from last time.</p>
     <p class="small"><span class="wc" id="wc" data-min="{{ task.min_words }}">0 words</span> <span class="mute">(at least {{ task.min_words }})</span></p>
     <button id="send">Submit for marking</button>
   </form>
@@ -50,15 +51,31 @@
 {% endblock %}
 {% block scripts %}
 <script>
+// Lesson task buttons: keep the page where it was when moving to another task
+(function(){
+  const KEY='lessonScroll';
+  const y=sessionStorage.getItem(KEY);
+  if(y!==null){sessionStorage.removeItem(KEY);
+    if('scrollRestoration' in history) history.scrollRestoration='manual';
+    const go=()=>window.scrollTo(0,+y); go(); requestAnimationFrame(go);
+    const img=document.querySelector('.task-img'); if(img && !img.complete) img.addEventListener('load',go,{once:true});}
+  document.querySelectorAll('.lesson-nav a').forEach(a=>a.addEventListener('click',()=>sessionStorage.setItem(KEY,window.scrollY)));
+})();
 (function(){
   const ta=document.getElementById('essay'), wc=document.getElementById('wc');
   if(!ta) return;
+  // Keep an unsent answer on this device, so moving between tasks never loses it
+  const DK='draft-{{ task.pk }}-{{ user.pk }}';
+  if(!ta.value && localStorage.getItem(DK)){ta.value=localStorage.getItem(DK);
+    const n=document.getElementById('draft-note'); if(n) n.hidden=false;}
+  ta.addEventListener('input',()=>{ta.value.trim()?localStorage.setItem(DK,ta.value):localStorage.removeItem(DK)});
   const min=+wc.dataset.min;
   const upd=()=>{const n=(ta.value.match(/[A-Za-z0-9'’-]+/g)||[]).length;wc.textContent=n+' words';wc.classList.toggle('low',n<min)};
   ta.addEventListener('input',upd);upd();
   document.getElementById('sub-form').addEventListener('submit',e=>{
     const n=(ta.value.match(/[A-Za-z0-9'’-]+/g)||[]).length;
     if(n<min && !confirm('Your answer has '+n+' words, under the '+min+' minimum. Send it anyway?')){e.preventDefault();return}
+    localStorage.removeItem(DK);
     document.getElementById('send').disabled=true;document.getElementById('send').textContent='Sending…';
   });
 })();
