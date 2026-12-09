@@ -13,6 +13,8 @@ urlpatterns = [
     # Student
     path("sw.js", views.service_worker, name="service_worker"),
     path("my/", views.student_dashboard, name="student_dashboard"),
+    path("my/homework/", views.student_homework, name="student_homework"),
+    path("my/progress/", views.student_progress, name="student_progress"),
     path("my/lessons/<int:lesson>/", views.student_lesson, name="student_lesson"),
     path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
     path("tasks/<int:pk>/draft/", views.save_draft, name="save_draft"),

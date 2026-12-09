@@ -1,0 +1,44 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block bodyclass %}fx{% endblock %}
+{% block fx %}{% include "core/_fx.html" %}{% endblock %}
+{% block title %}My improvement{% endblock %}
+{% block content %}
+<h2>My improvement</h2>
+
+<div class="stats">
+  <div class="stat"><b>{{ latest_display }}</b>latest result</div>
+  <div class="stat"><b>{{ change_display }}</b>change since first piece</div>
+  <div class="stat"><b>{{ marked_count }}</b>pieces marked</div>
+  <div class="stat"><b>{{ rewrites }}</b>rewrites</div>
+</div>
+
+{% if not points %}
+  <div class="empty">Your graphs will appear here after your first homework is marked. <a href="{% url 'student_homework' %}">Go to my homework →</a></div>
+{% else %}
+<h3>Results over time</h3>
+<p class="mute small">Your overall result and the four criteria for each first draft{% if is_percent %}, as a percentage of the maximum score{% endif %}.</p>
+{{ points|json_script:"pts" }}
+<div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"{% if is_percent %} data-percent="1"{% endif %} data-names="{{ chart_names_json }}"></div>
+<div class="legend"></div>
+
+<div class="split prog-split" style="margin-top:34px">
+<section>
+  <h3>Strengths and weaknesses</h3>
+  <p class="mute small">Six areas of writing{% if radar.latest %}: the dashed shape is the first homework, the lime shape the latest. Bigger is better{% endif %}.</p>
+  {% include "core/_radar.html" %}
+</section>
+<aside>
+  {% if crit_rows %}
+  <h3>First piece vs latest</h3>
+  <div class="scroll"><table class="stack">
+    <tr><th></th><th class="num">First</th><th class="num">Latest</th><th class="num">Change</th></tr>
+    {% for r in crit_rows %}<tr><td>{% if forloop.first %}<b>{{ r.name }}</b>{% else %}{{ r.name }}{% endif %}</td><td class="num">{{ r.first }}</td><td class="num">{{ r.latest }}</td>
+      <td class="num {% if r.diff > 0 %}up{% elif r.diff < 0 %}down{% endif %}">{{ r.diff_display }}</td></tr>{% endfor %}
+  </table></div>
+  {% endif %}
+  <h3 style="margin-top:28px">My most common errors</h3>
+  {% include "core/_errors.html" %}
+</aside>
+</div>
+{% endif %}
+{% endblock %}

@@ -3,7 +3,7 @@
 {% block content %}
 <p class="small">
   {% if user.is_teacher %}<a href="{% url 'submission_list' %}">← All submissions</a> · <a href="{% url 'teacher_student' sub.student.pk %}">{{ sub.student.display_name }}'s progress</a>
-  {% else %}<a href="{% url 'student_dashboard' %}">← My homework</a> · <a href="{% url 'task_detail' sub.task.pk %}">Back to the task</a>{% endif %}
+  {% else %}<a href="{% url 'student_homework' %}">← My homework</a> · <a href="{% url 'task_detail' sub.task.pk %}">Back to the task</a>{% endif %}
 </p>
 <h2><span class="tag">{{ sub.task.short_label }}</span> {{ sub.task.title }}{% if sub.is_rewrite %} <span class="tag">Rewrite</span>{% endif %}</h2>
 <p class="mute small">{% if user.is_teacher %}<b>{{ sub.student.display_name }}</b> · {% endif %}sent {{ sub.submitted_at|date:"j F Y, H:i" }} · {{ sub.word_count }} words{% if sub.word_count < sub.task.min_words %} <span class="down">(under {{ sub.task.min_words }})</span>{% endif %}</p>

@@ -450,7 +450,7 @@ class LessonHomeworkTests(TestCase):
         self.assertContains(r, "Lesson 1: Intros and overviews")
         # students see the lesson, the part-only note and the lesson navigation
         self.client.force_login(self.s)
-        r = self.client.get(reverse("student_dashboard"))
+        r = self.client.get(reverse("student_homework"))
         self.assertContains(r, reverse("student_lesson", args=[1]))
         self.assertContains(r, "Intros and overviews")
         self.assertNotContains(r, "Task 3")
@@ -546,11 +546,28 @@ class ImprovementTests(TestCase):
         self.assertContains(r, "+1")
         self.assertContains(r, "<ins>large</ins>")
 
+    def test_student_three_pages(self):
+        self.marked()
+        self.client.force_login(self.s)
+        home = self.client.get(reverse("student_dashboard"))
+        self.assertContains(home, "Up next")
+        self.assertContains(home, "From your latest feedback")
+        self.assertContains(home, reverse("student_progress"))
+        self.assertContains(self.client.get(reverse("student_homework")), "My homework")
+        prog = self.client.get(reverse("student_progress"))
+        self.assertContains(prog, 'data-chart="pts"')
+        self.assertContains(prog, 'class="radar"')
+        self.marked(task=self.task2, task_achievement_or_response=8)
+        self.assertContains(self.client.get(reverse("student_progress")), "First piece vs latest")
+        self.client.force_login(self.t)
+        self.assertRedirects(self.client.get(reverse("student_progress")), reverse("teacher_dashboard"),
+                             fetch_redirect_response=False)
+
     def test_radar_charts(self):
         self.marked()
         self.marked(task=self.task2, task_achievement_or_response=8)
         self.client.force_login(self.s)
-        r = self.client.get(reverse("student_dashboard"))
+        r = self.client.get(reverse("student_progress"))
         self.assertContains(r, 'class="radar"')
         self.assertContains(r, "Grammar accuracy")
         self.assertContains(r, 'class="latest"')

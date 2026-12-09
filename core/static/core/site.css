@@ -377,3 +377,14 @@ th,td{border-bottom-color:var(--line)}
 /* pause when the tab is hidden; no motion for people who ask for less */
 .paused *,.paused *::before,.paused *::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){.fx-layer *{animation:none!important}.rv,.rv-soft{opacity:1;transform:none;filter:none}.fx .prog i,.fx .bar i{transform:none}}
+
+/* Student home: up-next list */
+.next-list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.025);backdrop-filter:blur(10px);margin:10px 0}
+.next-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:14px 18px;color:var(--ink);text-decoration:none;transition:background .3s}
+.next-row + .next-row{border-top:1px solid var(--line)}
+.next-row:hover{background:rgba(200,245,60,.06)}
+.next-row b{font-weight:600}
+.next-row .go{color:var(--lime);font-weight:600;font-size:14px;white-space:nowrap}
+@media (max-width:640px){.next-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:2px}.next-row .small{grid-column:2/4;grid-row:2}.next-row .go{grid-column:3;grid-row:1}}
+.prog-split{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+@media(max-width:800px){.prog-split{grid-template-columns:minmax(0,1fr)}}

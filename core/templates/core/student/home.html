@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}{% load ielts %}
 {% block bodyclass %}fx{% endblock %}
 {% block fx %}{% include "core/_fx.html" %}{% endblock %}
-{% block title %}My homework{% endblock %}
+{% block title %}Home{% endblock %}
 {% block content %}
 <h2>Hello, {{ user.first_name|default:user.username }}</h2>
 
@@ -25,46 +25,45 @@
 
 <div class="split">
 <section>
-  <h2>Homework</h2>
-  {% if task_rows %}
-  <div class="lessons">
-  {% for sec in task_sections %}{% if sec.lesson %}
-    <a class="lesson-card{% if sec.all_done %} done{% endif %}" href="{% url 'student_lesson' sec.lesson %}">
-      <span class="ln">Lesson {{ sec.lesson }}</span>
-      <b>{{ sec.title|default:"Homework" }}</b>
-      <span class="small mute">{{ sec.rows|length }} task{{ sec.rows|length|pluralize }}{% if sec.due %} · due {{ sec.due|date:"d M" }}{% endif %}</span>
-      <span class="prog"><i style="width:{{ sec.pct }}%"></i></span>
-      <span class="small">{% if sec.all_done %}All done ✓{% elif sec.done %}{{ sec.done }}/{{ sec.rows|length }} done{% else %}<span class="down">Not started</span>{% endif %}</span>
+  <h2>Up next</h2>
+  {% if todo %}
+  <div class="next-list">
+    {% for r in todo %}
+    <a class="next-row" href="{% url 'task_detail' r.task.pk %}">
+      <span class="tag">{{ r.task.short_label }}</span>
+      <b>{{ r.task.title }}</b>
+      <span class="small mute">{% if r.task.due_date %}due {{ r.task.due_date|date:"d M" }}{% else %}no due date{% endif %}</span>
+      <span class="go">Start →</span>
     </a>
-  {% endif %}{% endfor %}
+    {% endfor %}
   </div>
-  {% for sec in task_sections %}{% if not sec.lesson %}
-  {% if task_sections|length > 1 %}<h3 class="lesson-h">Other homework</h3>{% endif %}
-  {% include "core/student/_task_table.html" with rows=sec.rows %}
-  {% endif %}{% endfor %}
+  <p class="small"><a href="{% url 'student_homework' %}">{% if todo_count > todo|length %}See all {{ todo_count }} unfinished tasks{% else %}All my homework{% endif %} →</a></p>
+  {% elif task_rows %}
+    <div class="empty">All your homework is done. Well done! <a href="{% url 'student_progress' %}">See how you've improved →</a></div>
   {% else %}
     <div class="empty">No homework yet. {% if groups %}Your teacher hasn't posted any tasks for your group.{% else %}Join your group first.{% endif %}</div>
   {% endif %}
 
-  <h2 style="margin-top:32px">My progress</h2>
-  <p class="mute small">Your overall result and the four criteria for each first draft{% if is_percent %}, as a percentage of the maximum score{% endif %}.</p>
-  {{ points|json_script:"pts" }}
-  <div class="fig" data-chart="pts" data-series="overall,ta,cc,lr,gra"{% if is_percent %} data-percent="1"{% endif %} data-names="{{ chart_names_json }}"></div>
-  <div class="legend"></div>
-
-  <h3 style="margin-top:26px">Strengths and weaknesses</h3>
-  <p class="mute small">Six areas of writing{% if radar.latest %}: the dashed shape is the first homework, the lime shape the latest. Bigger is better{% endif %}.</p>
-  {% include "core/_radar.html" %}
+  {% if last_marked %}
+  <h2 style="margin-top:32px">From your latest feedback</h2>
+  <p class="small mute"><a href="{% url 'submission_detail' last_marked.pk %}">{{ last_marked.task.short_label }} {{ last_marked.task.title }}</a> · {{ last_marked.overall_display }}</p>
+  {% if fix %}
+  <div class="fixfirst">
+    <h3>Fix these {{ fix|length }} thing{{ fix|length|pluralize }} first</h3>
+    <ol>{% for f in fix %}<li><b>{{ f.title }}</b>{% if f.count > 1 %} <span class="small mute">({{ f.count }} times)</span>{% endif %}
+      {% if f.original %}<br><span class="small"><s>{{ f.original }}</s> → <ins>{{ f.correction }}</ins></span>{% endif %}</li>{% endfor %}</ol>
+    <a class="btn" href="{% url 'submission_detail' last_marked.pk %}">Open the full feedback</a>
+  </div>
+  {% endif %}
+  {% endif %}
 </section>
 
 <aside>
   <div class="card install" id="install" hidden><b>Put this site on your phone</b><br><span class="small mute">Open it like an app from your home screen.</span><br><button type="button" id="install-btn" style="margin-top:8px">Add to home screen</button></div>
   <script>addEventListener('beforeinstallprompt',e=>{e.preventDefault();const box=document.getElementById('install');box.hidden=false;
     document.getElementById('install-btn').onclick=()=>{e.prompt();box.hidden=true}})</script>
-  <h3>My most common errors</h3>
-  {% include "core/_errors.html" %}
 
-  <h3 style="margin-top:28px">Recent submissions</h3>
+  <h3>Recent submissions</h3>
   {% for s in recent %}
     <p style="margin:6px 0"><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}<br>
     <span class="small mute">{{ s.submitted_at|date:"d M, H:i" }} · {{ s.get_status_display }}{% if s.overall is not None %} · {{ s.overall_display }}{% endif %}</span></p>

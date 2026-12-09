@@ -272,8 +272,29 @@ def student_lesson(request, lesson):
     return render(request, "core/student/lesson.html", {"sec": sec})
 
 
+def _student_data(user):
+    """Everything the three student pages share: homework rows and marked work."""
+    subs = list(user.submissions.select_related("task"))
+    task_rows = student_task_rows(user, student_tasks(user), subs)
+    marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
+    points = progress_points(marked)
+    firsts = [p["overall"] for p in points]
+    as_band = all(s.is_ielts for s in marked)
+    fmt = (lambda v: f"{v:.1f}") if as_band else (lambda v: f"{v:.0f}%")
+    change = firsts[-1] - firsts[0] if len(firsts) > 1 else None
+    return {
+        "subs": subs, "task_rows": task_rows, "marked": marked, "points": points,
+        "fmt": fmt, "as_band": as_band,
+        "latest_display": fmt(firsts[-1]) if firsts else "–",
+        "change_display": ("+" if change > 0 else "") + fmt(change) if change is not None else "–",
+        "done": sum(1 for r in task_rows if r["first"]),
+        "groups": user.class_groups.all(),
+    }
+
+
 @login_required
 def student_dashboard(request):
+    """Student home: a quick summary and what to do next."""
     user = request.user
     if user.is_teacher:
         return redirect("teacher_dashboard")
@@ -282,33 +303,62 @@ def student_dashboard(request):
         join_form.group.students.add(user)
         messages.success(request, f"You joined {join_form.group.name}.")
         return redirect("student_dashboard")
-
-    subs = list(user.submissions.select_related("task"))
-    task_rows = student_task_rows(user, student_tasks(user), subs)
-    task_sections = lesson_groups(task_rows)
-
-    marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
-    points = progress_points(marked)
-    firsts = [p["overall"] for p in points]
-    as_band = all(s.is_ielts for s in marked)
-    fmt = (lambda v: f"{v:.1f}") if as_band else (lambda v: f"{v:.0f}%")
-    change = firsts[-1] - firsts[0] if len(firsts) > 1 else None
-    return render(request, "core/student/dashboard.html", {
-        "latest_display": fmt(firsts[-1]) if firsts else "–",
-        "change_display": ("+" if change > 0 else "") + fmt(change) if change is not None else "–",
-        "chart_names_json": json.dumps(chart_names([s for s in marked if not s.is_rewrite])),
-        "is_percent": not as_band,
+    d = _student_data(user)
+    todo = [r for r in d["task_rows"] if not r["first"]]
+    todo.sort(key=lambda r: (r["task"].due_date is None, r["task"].due_date or 0, r["task"].lesson or 0, r["task"].number))
+    last_marked = next((s for s in sorted(d["marked"], key=lambda s: s.submitted_at, reverse=True)), None)
+    return render(request, "core/student/home.html", {
+        **{k: d[k] for k in ("latest_display", "change_display", "done", "groups", "task_rows")},
         "join_form": join_form,
-        "groups": user.class_groups.all(),
-        "task_rows": task_rows,
-        "task_sections": task_sections,
+        "todo": todo[:3],
+        "todo_count": len(todo),
+        "last_marked": last_marked,
+        "fix": insights.fix_first(last_marked) if last_marked else [],
+        "recent": d["subs"][:5],
+    })
+
+
+@login_required
+def student_homework(request):
+    """All the student's homework, lesson by lesson."""
+    user = request.user
+    if user.is_teacher:
+        return redirect("task_list")
+    d = _student_data(user)
+    return render(request, "core/student/homework.html", {
+        "task_rows": d["task_rows"], "task_sections": lesson_groups(d["task_rows"]),
+        "done": d["done"], "groups": d["groups"],
+    })
+
+
+@login_required
+def student_progress(request):
+    """Improvement: line graph over time, radar of six areas, and most common errors."""
+    user = request.user
+    if user.is_teacher:
+        return redirect("teacher_dashboard")
+    d = _student_data(user)
+    marked, points, fmt = d["marked"], d["points"], d["fmt"]
+    firsts_subs = [s for s in marked if not s.is_rewrite]
+    names = chart_names(firsts_subs)
+    crit_rows = []
+    if points:
+        a, b = points[0], points[-1]
+        for k in ("overall",) + tuple(CRIT_KEYS):
+            diff = b[k] - a[k]
+            crit_rows.append({"name": "Overall" if k == "overall" else names.get(k, k),
+                              "first": fmt(a[k]), "latest": fmt(b[k]),
+                              "diff": diff, "diff_display": ("+" if diff > 0 else "") + fmt(diff)})
+    return render(request, "core/student/progress.html", {
+        "latest_display": d["latest_display"], "change_display": d["change_display"],
+        "marked_count": len(points),
+        "rewrites": sum(1 for s in marked if s.is_rewrite),
+        "chart_names_json": json.dumps(names),
+        "is_percent": not d["as_band"],
         "points": points,
-        "latest_band": firsts[-1] if firsts else None,
-        "change": firsts[-1] - firsts[0] if len(firsts) > 1 else None,
-        "done": sum(1 for r in task_rows if r["first"]),
-        "errors": error_counts([s for s in marked if not s.is_rewrite]),
+        "crit_rows": crit_rows if len(points) > 1 else [],
+        "errors": error_counts(firsts_subs),
         "radar": insights.student_radar(marked),
-        "recent": subs[:5],
     })
 
 
