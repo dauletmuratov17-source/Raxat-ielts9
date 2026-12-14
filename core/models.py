@@ -310,9 +310,25 @@ class Payment(models.Model):
         return max(0, self.amount_due - self.amount_paid)
 
     @property
+    def over(self):
+        return max(0, self.amount_paid - self.amount_due)
+
+    @property
     def status(self):
+        if self.amount_paid > self.amount_due:
+            return "over"
         if self.amount_due == 0:
             return "free"
         if self.amount_paid >= self.amount_due:
             return "paid"
         return "part" if self.amount_paid else "owes"
+
+
+class StudentFee(models.Model):
+    """A student's usual monthly fee in a group when it differs from the group's fee (discounts, free places)."""
+    group = models.ForeignKey(ClassGroup, on_delete=models.CASCADE, related_name="student_fees")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="fees")
+    fee = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = [("group", "student")]

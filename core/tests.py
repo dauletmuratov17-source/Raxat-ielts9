@@ -696,3 +696,110 @@ class AttendanceAndFeesTests(TestCase):
     def test_group_form_fee_is_optional(self):
         r = self.client.post(reverse("teacher_dashboard"), {"name": "New G", "course": "ielts"})
         self.assertEqual(ClassGroup.objects.get(name="New G").monthly_fee, 0)
+
+
+def _xlsx(rows_by_sheet):
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for title, rows in rows_by_sheet.items():
+        ws = wb.create_sheet(title)
+        for r in rows:
+            ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    buf.name = "attendance.xlsx"
+    return buf
+
+
+class ExcelImportTests(TestCase):
+    def setUp(self):
+        import datetime as dt
+        self.teacher = User.objects.create_user("rakhat", password="pass12345!", role=User.TEACHER)
+        self.group = ClassGroup.objects.create(name="MULTI2460900", teacher=self.teacher)
+        self.periy = User.objects.create_user("periy", password="pass12345!", first_name="Perizat", last_name="Xajimuratova")
+        self.group.students.add(self.periy)
+        d1, d2, d3 = dt.datetime(2026, 11, 10), dt.datetime(2026, 11, 12), dt.datetime(2026, 11, 14)
+        hdr = ["№", "Ф.И.О", "Группа", "Мугалим", "Взнос", d1, d2, d3, "Келген кунлери", "Толеген суммасы", "Санеси", "Карыз"]
+        self.file = _xlsx({
+            "MULTI 246 0900": [["", "", "", "", "1-ай"], ["", 3], hdr,
+                               [1, "Xajimuratova Periyzat", None, "Rakhat", 300000, 0, 1, 1, 2, 300000, None, 0],
+                               [2, "Baltabaeva Ulbiyke", None, "Rakhat", 240000, "x", 1, 0, 1, None, None, 240000],
+                               [3, None, None, "Rakhat", None, None, None, None, 0, None, None, 0]],
+            "SHABLON": [hdr],
+        })
+        self.client.login(username="rakhat", password="pass12345!")
+
+    def test_preview_then_import(self):
+        from .models import Attendance, Payment, StudentFee
+        url = reverse("import_excel")
+        page = self.client.post(url, {"file": self.file})
+        self.assertContains(page, "Xajimuratova Periyzat")
+        self.assertContains(page, "Perizat Xajimuratova")  # matched despite spelling and word order
+        self.assertContains(page, "New account")
+        self.assertEqual(Attendance.objects.count(), 0)  # nothing saved before confirming
+        r = self.client.post(url, {"confirm": "1", "g0": str(self.group.pk), "s0_0": "match", "s0_1": "match"})
+        self.assertEqual(r.status_code, 302)
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.monthly_fee, 300000)
+        ulbiyke = User.objects.get(last_name="Baltabaeva")
+        self.assertFalse(ulbiyke.has_usable_password())
+        self.assertIn(ulbiyke, self.group.students.all())
+        self.assertEqual(Attendance.objects.filter(student=self.periy, status="absent").count(), 1)
+        self.assertEqual(Attendance.objects.filter(student=ulbiyke).count(), 2)  # x is left empty
+        self.assertEqual(StudentFee.objects.get(student=ulbiyke).fee, 240000)
+        p = Payment.objects.get(student=ulbiyke)
+        self.assertEqual((p.amount_due, p.amount_paid, str(p.month)), (240000, 0, "2026-11-01"))
+        self.assertEqual(Payment.objects.get(student=self.periy).status, "paid")
+        # The fees page shows her own fee for the next month too
+        nxt = self.client.get(reverse("group_fees", args=[self.group.pk]) + "?m=2026-12")
+        self.assertContains(nxt, 'value="240000"')
+        # Importing again doesn't double anything
+        self.file.seek(0)
+        self.client.post(url, {"file": self.file})
+        self.client.post(url, {"confirm": "1", "g0": str(self.group.pk), "s0_0": "match", "s0_1": "match"})
+        self.assertEqual(Attendance.objects.count(), 5)
+        self.assertEqual(Payment.objects.count(), 2)
+        self.assertEqual(User.objects.filter(last_name="Baltabaeva").count(), 1)
+
+    def test_overpaid_and_students_cannot_import(self):
+        from .models import Payment
+        p = Payment(amount_due=240000, amount_paid=300000)
+        self.assertEqual((p.status, p.over, p.owed), ("over", 60000, 0))
+        self.client.logout()
+        self.client.login(username="periy", password="pass12345!")
+        self.assertEqual(self.client.get(reverse("import_excel")).status_code, 302)
+
+
+class RegisterTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user("rakhat", password="pass12345!", role=User.TEACHER)
+        self.group = ClassGroup.objects.create(name="MULTI2460900", teacher=self.teacher, monthly_fee=300000)
+        self.s = User.objects.create_user("ali", password="pass12345!", first_name="Ali")
+        self.group.students.add(self.s)
+        self.client.login(username="rakhat", password="pass12345!")
+
+    def test_lesson_days_from_name_and_cells_save(self):
+        from .models import Attendance, Payment
+        from .records import lesson_weekdays
+        self.assertEqual(lesson_weekdays(self.group), [2, 4, 6])
+        self.assertEqual(lesson_weekdays(ClassGroup(name="IELTS 135 0900")), [1, 3, 5])
+        page = self.client.get(reverse("register") + f"?g={self.group.pk}&m=2026-11")
+        self.assertContains(page, 'data-d="2026-11-10"')  # a Tuesday
+        self.assertNotContains(page, 'data-d="2026-11-09"')  # a Monday
+        save = reverse("register_save")
+        r = self.client.post(save, {"g": self.group.pk, "s": self.s.pk, "m": "2026-11", "what": "mark", "d": "2026-11-10", "v": "present"})
+        self.assertEqual(r.json()["ok"], True)
+        self.assertEqual(Attendance.objects.get().status, "present")
+        self.client.post(save, {"g": self.group.pk, "s": self.s.pk, "m": "2026-11", "what": "mark", "d": "2026-11-10", "v": ""})
+        self.assertEqual(Attendance.objects.count(), 0)
+        r = self.client.post(save, {"g": self.group.pk, "s": self.s.pk, "m": "2026-11", "what": "paid", "v": "100 000"})
+        self.assertEqual(r.json()["owed"], 200000)
+        r = self.client.post(save, {"g": self.group.pk, "s": self.s.pk, "m": "2026-11", "what": "due", "v": "230000"})
+        self.assertEqual(Payment.objects.get().amount_due, 230000)
+        # another teacher's group or a student outside the group is refused
+        other = User.objects.create_user("x", password="pass12345!")
+        r = self.client.post(save, {"g": self.group.pk, "s": other.pk, "what": "mark", "d": "2026-11-10", "v": "present"})
+        self.assertEqual(r.status_code, 404)

@@ -1,0 +1,57 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Import from Excel{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'fees_overview' %}">← Fees</a></p>
+<h2>Import attendance and fees from Excel</h2>
+
+{% if not sheets %}
+<div class="card">
+  <p class="mute" style="margin-top:0">Upload your attendance file (.xlsx), one sheet per group. Nothing is saved until you check the preview and press Import.</p>
+  {% if error %}<p class="down">{{ error }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="form" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">{% csrf_token %}
+    <input type="file" name="file" accept=".xlsx" required>
+    <button>Preview</button>
+  </form>
+  <p class="small mute">It reads: the name, the fee (Взнос), 1 or 0 under each date, and the amount paid (Толеген суммасы). An x under a date means the student hadn't started yet, so it's left empty. Importing the same file again updates the records instead of doubling them.</p>
+</div>
+{% else %}
+<form method="post" class="form">{% csrf_token %}
+<p class="mute">Check each group and each student below, then press Import at the bottom. Fees and payments go into <b>{{ sheets.0.month_label }}</b>.</p>
+{% for sh in sheets %}{% with i=forloop.counter0 %}
+<div class="card imp">
+  <div class="rec-head">
+    <h3 style="margin:0">{{ sh.title }} <span class="small mute">· {{ sh.students|length }} students · {{ sh.dates|length }} lesson days · usual fee {{ sh.usual_fee|som }}</span></h3>
+    <label class="small" style="margin:0">Put into
+      <select name="g{{ i }}">
+        {% for g in groups %}<option value="{{ g.pk }}"{% if g.pk == sh.group_id %} selected{% endif %}>{{ g.name }}</option>{% endfor %}
+        <option value="new"{% if not sh.group_id %} selected{% endif %}>New group “{{ sh.title|cut:" " }}”</option>
+        <option value="">Don't import this sheet</option>
+      </select>
+    </label>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>In the Excel</th><th>Account on the site</th><th class="num">Fee</th><th class="num">Paid</th><th class="num">Came</th><th class="num">Absent</th></tr></thead>
+    <tbody>{% for st in sh.students %}{% with j=forloop.counter0 %}
+      <tr>
+        <td data-l="In the Excel"><b>{{ st.name }}</b></td>
+        <td data-l="Account">
+          <select name="s{{ i }}_{{ j }}">
+            {% if st.user_id %}<option value="match" selected>{{ st.user_name }}{% if st.score < 95 %} ({{ st.score }}% match){% endif %}{% if not st.in_group %} · will join this group{% endif %}</option>{% endif %}
+            <option value="new"{% if not st.user_id %} selected{% endif %}>New account</option>
+            <option value="skip">Skip this student</option>
+          </select>
+          {% if st.user_id and st.score < 95 %}<br><span class="small" style="color:var(--ochre)">Check this name</span>{% endif %}
+        </td>
+        <td data-l="Fee" class="num">{% if st.fee is not None %}{{ st.fee|som }}{% else %}–{% endif %}</td>
+        <td data-l="Paid" class="num">{{ st.paid|som }}</td>
+        <td data-l="Came" class="num">{{ st.came }}</td>
+        <td data-l="Absent" class="num">{{ st.absent }}</td>
+      </tr>
+    {% endwith %}{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endwith %}{% endfor %}
+<div class="rec-save"><span class="small mute">New accounts get no password, so they can't log in until you set one on the student's page.</span><button name="confirm" value="1">Import</button></div>
+</form>
+{% endif %}
+{% endblock %}

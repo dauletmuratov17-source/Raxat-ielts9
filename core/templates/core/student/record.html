@@ -26,7 +26,7 @@
   <tbody>{% for p in pays %}
     <tr><td data-l="Month"><b>{{ p.month|date:"F Y" }}</b></td><td data-l="Group">{{ p.group.name }}</td>
       <td data-l="Fee" class="num">{{ p.amount_due|som }}</td><td data-l="Paid" class="num">{{ p.amount_paid|som }}</td>
-      <td data-l="Status"><span class="pay {{ p.status }}">{% if p.status == 'paid' %}Paid{% if p.paid_on %} · {{ p.paid_on|date:"d M" }}{% endif %}{% elif p.status == 'part' %}Owes {{ p.owed|som }}{% elif p.status == 'free' %}No fee{% else %}Not paid{% endif %}</span></td></tr>
+      <td data-l="Status"><span class="pay {{ p.status }}">{% if p.status == 'paid' %}Paid{% if p.paid_on %} · {{ p.paid_on|date:"d M" }}{% endif %}{% elif p.status == 'part' %}Owes {{ p.owed|som }}{% elif p.status == 'over' %}Paid {{ p.over|som }} extra{% elif p.status == 'free' %}No fee{% else %}Not paid{% endif %}</span></td></tr>
   {% endfor %}</tbody>
 </table></div>
 {% else %}<p class="small mute">No fees recorded yet.</p>{% endif %}

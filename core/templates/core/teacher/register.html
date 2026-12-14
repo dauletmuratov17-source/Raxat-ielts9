@@ -1,0 +1,71 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Attendance{% if group %} · {{ group.name }}{% endif %}{% endblock %}
+{% block content %}
+{% if not groups %}<div class="empty">No groups yet.</div>{% else %}
+<div class="rec-head">
+  <h2>Attendance</h2>
+  <div class="month-nav">
+    <a class="btn ghost" href="?g={{ group.pk }}&m={{ prev|date:'Y-m' }}" aria-label="Previous month">←</a><b>{{ month|date:"F Y" }}</b><a class="btn ghost" href="?g={{ group.pk }}&m={{ next|date:'Y-m' }}" aria-label="Next month">→</a>
+  </div>
+</div>
+<nav class="gtabs reg-tabs">{% for g in groups %}<a href="?g={{ g.pk }}&m={{ month|date:'Y-m' }}" class="{% if g.pk == group.pk %}on{% endif %}">{{ g.name }}</a>{% endfor %}</nav>
+
+<div class="stats">
+  <div class="stat"><b>{{ table|length }}</b>students</div>
+  <div class="stat"><b>{{ t.due|som }}</b>expected (so'm)</div>
+  <div class="stat"><b>{{ t.paid|som }}</b>collected (so'm)</div>
+  <div class="stat"><b class="{% if t.owed %}down{% endif %}">{{ t.owed|som }}</b>debt (so'm)</div>
+</div>
+
+<p class="small mute">Tap a box to change it: <span class="am present">1</span> came → <span class="am absent">0</span> absent → <span class="am late">L</span> late → empty. It saves straight away. Type in Fee or Paid and it saves when you leave the box.
+{% if not weekdays %}Lesson days come from the group name (e.g. MULTI2460900 = Tue, Thu, Sat). This name has none, so add dates below.{% endif %}</p>
+
+{% if table %}
+<div class="scroll reg-wrap"><table class="xl" id="xl" data-g="{{ group.pk }}" data-m="{{ month|date:'Y-m' }}">
+  <thead><tr>
+    <th class="sticky">№</th><th class="sticky nm">Name</th><th class="num">Fee</th>
+    {% for d in dates %}<th class="c d{% if d == today %} today{% endif %}"><button type="button" class="allp" data-d="{{ d|date:'Y-m-d' }}" title="Mark everyone not marked yet as came">{{ d|date:"d" }}<small>{{ d|date:"D" }}</small></button></th>{% endfor %}
+    <th class="num sep">Came</th><th class="num">Paid</th><th class="num">Debt</th>
+  </tr></thead>
+  <tbody>{% for r in table %}
+    <tr data-s="{{ r.student.pk }}">
+      <td class="sticky mute">{{ r.n }}</td>
+      <td class="sticky nm"><a href="{% url 'teacher_student' r.student.pk %}">{{ r.student.display_name }}</a></td>
+      <td class="num"><input class="money" data-what="due" value="{{ r.p.amount_due }}" inputmode="numeric" aria-label="Fee for {{ r.student.display_name }}"></td>
+      {% for c in r.cells %}<td class="c{% if c.d == today %} today{% endif %}"><button type="button" class="mk {{ c.v }}" data-d="{{ c.d|date:'Y-m-d' }}" data-v="{{ c.v }}" aria-label="{{ r.student.display_name }} {{ c.d|date:'d M' }}">{% if c.v == 'present' %}1{% elif c.v == 'absent' %}0{% elif c.v == 'late' %}L{% endif %}</button></td>{% endfor %}
+      <td class="num sep came">{{ r.came }}</td>
+      <td class="num"><input class="money" data-what="paid" value="{{ r.p.amount_paid }}" inputmode="numeric" aria-label="Paid by {{ r.student.display_name }}"></td>
+      <td class="num debt {% if r.p.owed %}down{% elif r.p.over %}over{% endif %}">{% if r.p.over %}+{{ r.p.over|som }}{% else %}{{ r.p.owed|som }}{% endif %}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<div class="empty">No students in {{ group.name }} yet.</div>{% endif %}
+
+<form method="post" class="form reg-add">{% csrf_token %}
+  <label for="ad">Add a lesson date</label><input type="date" id="ad" name="add_date" value="{{ today|date:'Y-m-d' }}"><button class="ghost">Add</button>
+  <a class="small" href="{% url 'group_fees' group.pk %}?m={{ month|date:'Y-m' }}">Notes and payment dates →</a>
+  <a class="small" href="{% url 'import_excel' %}">Import from Excel →</a>
+</form>
+<p class="small mute">Tap a date at the top to mark everyone who isn't marked yet as came.</p>
+
+<script>
+(function(){
+  const t=document.getElementById('xl'); if(!t) return;
+  const tok=document.querySelector('input[name=csrfmiddlewaretoken]').value;
+  const order=['','present','absent','late'], txt={'':'','present':'1','absent':'0','late':'L'};
+  const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  function send(data){const fd=new FormData();fd.append('csrfmiddlewaretoken',tok);fd.append('g',t.dataset.g);fd.append('m',t.dataset.m);
+    for(const k in data)fd.append(k,data[k]);return fetch('{% url "register_save" %}',{method:'POST',body:fd,credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r))}
+  function recount(tr){let n=0;tr.querySelectorAll('.mk').forEach(b=>{if(b.dataset.v==='present'||b.dataset.v==='late')n++});tr.querySelector('.came').textContent=n}
+  function setMark(b,v){const old=b.dataset.v;b.dataset.v=v;b.className='mk '+v;b.textContent=txt[v];const tr=b.closest('tr');recount(tr);
+    return send({what:'mark',s:tr.dataset.s,d:b.dataset.d,v:v}).catch(()=>{b.dataset.v=old;b.className='mk '+old;b.textContent=txt[old];recount(tr);b.classList.add('err')})}
+  t.addEventListener('click',e=>{const b=e.target.closest('.mk');if(b){setMark(b,order[(order.indexOf(b.dataset.v)+1)%order.length]);return}
+    const h=e.target.closest('.allp');if(h){t.querySelectorAll('.mk[data-d="'+h.dataset.d+'"]').forEach(b=>{if(!b.dataset.v)setMark(b,'present')})}});
+  t.querySelectorAll('input.money').forEach(i=>{i.dataset.was=i.value;i.addEventListener('change',()=>{const tr=i.closest('tr');i.value=i.value.replace(/\D/g,'')||'0';
+    send({what:i.dataset.what,s:tr.dataset.s,v:i.value}).then(j=>{i.dataset.was=i.value;i.classList.add('ok');setTimeout(()=>i.classList.remove('ok'),900);
+      const d=tr.querySelector('.debt');d.textContent=j.over?'+'+fmt(j.over):fmt(j.owed);d.className='num debt '+(j.owed?'down':(j.over?'over':''))})
+    .catch(()=>{i.value=i.dataset.was;i.classList.add('err')})})});
+})();
+</script>
+{% endif %}
+{% endblock %}

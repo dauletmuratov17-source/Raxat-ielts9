@@ -3,6 +3,7 @@
 {% block content %}
 <div class="rec-head">
   <h2>Fees and attendance</h2>
+  <a class="btn ghost" href="{% url 'import_excel' %}">Import from Excel</a>
   <div class="month-nav">
     <a class="btn ghost" href="?m={{ prev|date:'Y-m' }}">←</a><b>{{ month|date:"F Y" }}</b><a class="btn ghost" href="?m={{ next|date:'Y-m' }}">→</a>
   </div>

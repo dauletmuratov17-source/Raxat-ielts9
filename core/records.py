@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Attendance, AttendanceDay, ClassGroup, Payment, User
+from .models import Attendance, AttendanceDay, ClassGroup, Payment, StudentFee, User
 from .views import teacher_groups, teacher_required
 
 STATUSES = [Attendance.PRESENT, Attendance.LATE, Attendance.ABSENT]
@@ -107,12 +107,18 @@ def group_attendance(request, pk):
 
 
 # ---------------------------------------------------------------- fees
+def usual_fees(group):
+    return {f.student_id: f.fee for f in group.student_fees.all()}
+
+
 def month_rows(group, students, month):
     pays = {p.student_id: p for p in Payment.objects.filter(group=group, month=month, student__in=students)}
+    usual = usual_fees(group)
     rows = []
     for s in students:
-        p = pays.get(s.pk) or Payment(group=group, student=s, month=month, amount_due=group.monthly_fee)
-        rows.append({"student": s, "p": p})
+        fee = usual.get(s.pk, group.monthly_fee)
+        p = pays.get(s.pk) or Payment(group=group, student=s, month=month, amount_due=fee)
+        rows.append({"student": s, "p": p, "usual": fee, "own_fee": s.pk in usual})
     return rows
 
 
@@ -135,8 +141,9 @@ def group_fees(request, pk):
         if "set_fee" in request.POST:
             group.monthly_fee = _int(request.POST.get("monthly_fee"), group.monthly_fee)
             group.save(update_fields=["monthly_fee"])
-            # Unpaid bills for this month follow the new fee
-            Payment.objects.filter(group=group, month=month, amount_paid=0).update(amount_due=group.monthly_fee)
+            # Unpaid bills for this month follow the new fee, except for students with their own fee
+            Payment.objects.filter(group=group, month=month, amount_paid=0).exclude(
+                student__in=group.student_fees.values("student")).update(amount_due=group.monthly_fee)
             messages.success(request, f"Monthly fee for {group.name} is now {group.monthly_fee:,} so'm.".replace(",", " "))
             return redirect(url)
         today = timezone.localdate()
@@ -152,9 +159,15 @@ def group_fees(request, pk):
                 due = _int(request.POST.get(f"due{s.pk}"), p.amount_due)
                 paid = _int(request.POST.get(f"paid{s.pk}"), p.amount_paid)
             note = request.POST.get(f"note{s.pk}", p.note)[:120]
+            if due != r["usual"]:
+                # A different fee becomes this student's usual fee for the next months too
+                if due == group.monthly_fee:
+                    StudentFee.objects.filter(group=group, student=s).delete()
+                else:
+                    StudentFee.objects.update_or_create(group=group, student=s, defaults={"fee": due})
             if (due, paid, note) == (p.amount_due, p.amount_paid, p.note) and p.pk:
                 continue
-            if not p.pk and paid == 0 and due == group.monthly_fee and not note:
+            if not p.pk and paid == 0 and due == r["usual"] and not note:
                 continue  # nothing new to store
             if paid > p.amount_paid:
                 p.paid_on = today
@@ -217,12 +230,159 @@ def student_record(request):
     month = this_month()
     pays = list(Payment.objects.filter(student=user, group__in=groups).select_related("group"))
     have = {(p.group_id, p.month) for p in pays}
+    own = {f.group_id: f.fee for f in StudentFee.objects.filter(student=user)}
     for g in groups:  # this month's bill even before the teacher records anything
-        if (g.pk, month) not in have and g.monthly_fee:
-            pays.append(Payment(group=g, student=user, month=month, amount_due=g.monthly_fee))
+        fee = own.get(g.pk, g.monthly_fee)
+        if (g.pk, month) not in have and fee:
+            pays.append(Payment(group=g, student=user, month=month, amount_due=fee))
     pays = [p for p in pays if p.amount_due or p.amount_paid]
     pays.sort(key=lambda p: (p.month, p.group.name), reverse=True)
     owed = sum(p.owed for p in pays)
     return render(request, "core/student/record.html", {
         "att": att, "pays": pays[:24], "owed": owed, "month": month, "short": SHORT,
     })
+
+
+# ---------------------------------------------------------------- Excel import
+@teacher_required
+def import_excel(request):
+    from . import importer
+    groups = list(teacher_groups(request.user))
+    if request.method == "POST" and "confirm" in request.POST:
+        sheets = request.session.get("xl_import")
+        if not sheets:
+            messages.error(request, "Upload the file again, please.")
+            return redirect("import_excel")
+        chosen = {}
+        for i, sh in enumerate(sheets):
+            v = request.POST.get(f"g{i}", "")
+            chosen[i] = "new" if v == "new" else (int(v) if v.isdigit() and any(g.pk == int(v) for g in groups) else None)
+            for j, st in enumerate(sh["students"]):
+                pick = request.POST.get(f"s{i}_{j}", "match")
+                if pick == "skip":
+                    st["skip"] = True
+                elif pick == "new":
+                    st["user_id"] = None
+            sh["students"] = [st for st in sh["students"] if not st.get("skip")]
+        out = importer.apply(sheets, request.user, chosen, create_missing=True)
+        del request.session["xl_import"]
+        messages.success(request, f"Imported {out['groups']} group{'s' if out['groups'] != 1 else ''}: "
+                                  f"{out['marks']} attendance marks and {out['payments']} fees. "
+                                  + (f"New student accounts: {', '.join(out['created'])}. They can't log in until you "
+                                     f"set a password on their page." if out["created"] else ""))
+        month = sheets[0]["month"][:7] if sheets else ""
+        return redirect(reverse("fees_overview") + (f"?m={month}" if month else ""))
+
+    sheets, error = None, None
+    if request.method == "POST" and request.FILES.get("file"):
+        f = request.FILES["file"]
+        try:
+            sheets = importer.plan(importer.read_workbook(f), groups)
+        except Exception:  # not an Excel file, or a layout we can't read
+            error = "That file couldn't be read. Upload the .xlsx attendance file."
+        else:
+            if not sheets:
+                error = "No group sheets with dates and names were found in that file."
+            else:
+                request.session["xl_import"] = sheets
+    return render(request, "core/teacher/import.html", {"sheets": sheets, "groups": groups, "error": error})
+
+
+# ---------------------------------------------------------------- register (the Excel-style tally)
+import calendar
+import re as _re
+
+CYCLE = ["", Attendance.PRESENT, Attendance.ABSENT, Attendance.LATE]
+
+
+def lesson_weekdays(group):
+    """Lesson days from a group name like MULTI2460900 or 'IELTS 135 0900': 1=Mon ... 7=Sun."""
+    m = _re.match(r"^[A-Za-z]+([1-7]{3})(\d{4})$", _re.sub(r"[^A-Za-z0-9]", "", group.name))
+    return sorted({int(c) for c in m.group(1)}) if m else []
+
+
+def register_dates(group, month):
+    end = shift_month(month, 1)
+    have = set(group.attendance_days.filter(date__gte=month, date__lt=end).values_list("date", flat=True))
+    wd = lesson_weekdays(group)
+    planned = {month.replace(day=d) for d in range(1, calendar.monthrange(month.year, month.month)[1] + 1)
+               if month.replace(day=d).isoweekday() in wd}
+    return sorted(have | planned)
+
+
+@teacher_required
+def register(request):
+    groups = list(teacher_groups(request.user))
+    if not groups:
+        return render(request, "core/teacher/register.html", {"groups": []})
+    gid = request.GET.get("g")
+    group = next((g for g in groups if str(g.pk) == gid), groups[0])
+    month = _month(request.GET.get("m"), this_month())
+    if request.method == "POST" and request.POST.get("add_date"):
+        d = _date(request.POST.get("add_date"), None)
+        if d:
+            AttendanceDay.objects.get_or_create(group=group, date=d)
+            month = d.replace(day=1)
+        return redirect(reverse("register") + f"?g={group.pk}&m={month:%Y-%m}")
+
+    students = _students(group)
+    dates = register_dates(group, month)
+    end = shift_month(month, 1)
+    marks = {(m.student_id, m.day.date): m.status for m in Attendance.objects.filter(
+        day__group=group, day__date__gte=month, day__date__lt=end).select_related("day")}
+    rows = month_rows(group, students, month)
+    table = []
+    for i, r in enumerate(rows, 1):
+        s = r["student"]
+        cells = [{"d": d, "v": marks.get((s.pk, d), "")} for d in dates]
+        came = sum(1 for c in cells if c["v"] in (Attendance.PRESENT, Attendance.LATE))
+        table.append({"n": i, **r, "cells": cells, "came": came})
+    today = timezone.localdate()
+    return render(request, "core/teacher/register.html", {
+        "groups": groups, "group": group, "month": month, "prev": shift_month(month, -1), "next": shift_month(month, 1),
+        "dates": dates, "table": table, "t": totals(rows), "short": SHORT, "today": today,
+        "weekdays": lesson_weekdays(group),
+    })
+
+
+@teacher_required
+def register_save(request):
+    """One change from the register page: a mark, or a fee or payment. Answers with JSON."""
+    from django.http import JsonResponse
+    if request.method != "POST":
+        return JsonResponse({"ok": False}, status=405)
+    group = get_object_or_404(teacher_groups(request.user), pk=request.POST.get("g"))
+    student = get_object_or_404(group.students, pk=request.POST.get("s"))
+    what = request.POST.get("what")
+    if what == "mark":
+        d = _date(request.POST.get("d"), None)
+        status = request.POST.get("v", "")
+        if not d or status not in CYCLE:
+            return JsonResponse({"ok": False}, status=400)
+        if status:
+            day, _ = AttendanceDay.objects.get_or_create(group=group, date=d)
+            Attendance.objects.update_or_create(day=day, student=student, defaults={"status": status})
+        else:
+            Attendance.objects.filter(day__group=group, day__date=d, student=student).delete()
+        return JsonResponse({"ok": True})
+    if what in ("paid", "due"):
+        month = _month(request.POST.get("m"), this_month())
+        row = month_rows(group, [student], month)[0]
+        p = row["p"]
+        val = _int(request.POST.get("v"), 0)
+        if what == "due":
+            if val != row["usual"]:
+                if val == group.monthly_fee:
+                    StudentFee.objects.filter(group=group, student=student).delete()
+                else:
+                    StudentFee.objects.update_or_create(group=group, student=student, defaults={"fee": val})
+            p.amount_due = val
+        else:
+            if val > p.amount_paid:
+                p.paid_on = timezone.localdate()
+            elif val == 0:
+                p.paid_on = None
+            p.amount_paid = val
+        p.save()
+        return JsonResponse({"ok": True, "owed": p.owed, "over": p.over, "status": p.status})
+    return JsonResponse({"ok": False}, status=400)
