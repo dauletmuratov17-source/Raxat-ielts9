@@ -202,6 +202,7 @@ class Submission(models.Model):
     ai_cc = models.DecimalField(max_digits=2, decimal_places=1, null=True, blank=True)
     ai_lr = models.DecimalField(max_digits=2, decimal_places=1, null=True, blank=True)
     ai_gra = models.DecimalField(max_digits=2, decimal_places=1, null=True, blank=True)
+    ai_ps = models.DecimalField(max_digits=2, decimal_places=1, null=True, blank=True)  # 5th criterion (Multi-level)
     article_use = models.PositiveSmallIntegerField(null=True, blank=True)
     cefr = models.CharField(max_length=4, blank=True)
     feedback = models.JSONField(default=dict, blank=True)
@@ -212,6 +213,7 @@ class Submission(models.Model):
     t_cc = models.DecimalField("Coherence & Cohesion", max_digits=2, decimal_places=1, null=True, blank=True)
     t_lr = models.DecimalField("Lexical Resource", max_digits=2, decimal_places=1, null=True, blank=True)
     t_gra = models.DecimalField("Grammatical Range & Accuracy", max_digits=2, decimal_places=1, null=True, blank=True)
+    t_ps = models.DecimalField("Punctuation & spelling", max_digits=2, decimal_places=1, null=True, blank=True)
     teacher_comment = models.TextField(blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
@@ -238,15 +240,24 @@ class Submission(models.Model):
         return self.task.scheme_key == sch.IELTS
 
     @property
+    def crit_keys(self):
+        """The criteria this piece is marked on. Multi-level work marked before the 5th criterion keeps 4."""
+        keys = [k for k, _j, _n in self.scheme["criteria"]]
+        if "ps" in keys and self.band("ps") is None and self.band("ta") is not None:
+            keys.remove("ps")
+        return keys
+
+    @property
     def bands(self):
         sc = self.scheme
+        keys = self.crit_keys
         return [
             {"key": k, "name": n, "band": self.band(k), "ai": getattr(self, f"ai_{k}"), "max": sc["max"],
              "overridden": getattr(self, f"t_{k}") is not None,
              "comment": (self.feedback.get("criteria") or {}).get(k, ""),
              "next": (self.feedback.get("next_band") or {}).get(k, ""),
              "target": self._next_level(self.band(k), sc)}
-            for k, _json, n in sc["criteria"]
+            for k, _json, n in sc["criteria"] if k in keys
         ]
 
     @staticmethod
@@ -258,8 +269,8 @@ class Submission(models.Model):
 
     @property
     def overall(self):
-        """IELTS: the overall band. Other schemes: the total of the four scores."""
-        vals = [self.band(k) for k in CRIT_KEYS]
+        """IELTS: the overall band. Other schemes: the total of the scores."""
+        vals = [self.band(k) for k in self.crit_keys]
         if any(v is None for v in vals):
             return None
         if self.is_ielts:
@@ -268,7 +279,7 @@ class Submission(models.Model):
 
     @property
     def max_total(self):
-        return 9 if self.is_ielts else self.scheme["max"] * 4
+        return 9 if self.is_ielts else self.scheme["max"] * len(self.crit_keys)
 
     @property
     def percent(self):
@@ -286,7 +297,7 @@ class Submission(models.Model):
 
     @property
     def is_overridden(self):
-        return any(getattr(self, f"t_{k}") is not None for k in CRIT_KEYS)
+        return any(getattr(self, f"t_{k}") is not None for k in self.crit_keys)
 
 
 class Draft(models.Model):

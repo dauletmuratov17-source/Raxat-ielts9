@@ -262,10 +262,11 @@ class OverrideForm(forms.ModelForm):
     t_cc = forms.TypedChoiceField(choices=BAND_CHOICES, required=False, coerce=str, empty_value=None, label="Coherence & Cohesion")
     t_lr = forms.TypedChoiceField(choices=BAND_CHOICES, required=False, coerce=str, empty_value=None, label="Lexical Resource")
     t_gra = forms.TypedChoiceField(choices=BAND_CHOICES, required=False, coerce=str, empty_value=None, label="Grammatical Range & Accuracy")
+    t_ps = forms.TypedChoiceField(choices=BAND_CHOICES, required=False, coerce=str, empty_value=None, label="Punctuation & spelling")
 
     class Meta:
         model = Submission
-        fields = ["t_ta", "t_cc", "t_lr", "t_gra", "teacher_comment"]
+        fields = ["t_ta", "t_cc", "t_lr", "t_gra", "t_ps", "teacher_comment"]
         widgets = {"teacher_comment": forms.Textarea(attrs={"rows": 4})}
         labels = {"teacher_comment": "Your comment to the student"}
 
@@ -277,7 +278,11 @@ class OverrideForm(forms.ModelForm):
         for (k, _j, name) in sc["criteria"]:
             self.fields[f"t_{k}"].choices = choices
             self.fields[f"t_{k}"].label = f"{name} (0–{sc['max']})"
-        for k in ("t_ta", "t_cc", "t_lr", "t_gra"):
+        used = {f"t_{k}" for k in self.instance.crit_keys}
+        for k in ("t_ta", "t_cc", "t_lr", "t_gra", "t_ps"):
+            if k not in used:
+                del self.fields[k]
+                continue
             v = getattr(self.instance, k)
             if v is not None:
                 self.initial[k] = f"{v:.1f}"

@@ -1,8 +1,9 @@
 """
 Marking schemes: which criteria each kind of homework is marked on.
 
-Every scheme has exactly four criteria. They are stored in the same four
-columns of a Submission (ta, cc, lr, gra), so old IELTS marks keep working.
+Most schemes have four criteria, stored in the columns ta, cc, lr and gra of a
+Submission. The Multi-level scheme has a fifth, ps (punctuation and spelling);
+Multi-level work marked before it existed keeps its four.
 """
 
 IELTS, MULTILEVEL, GENERAL = "ielts", "multilevel", "general"
@@ -35,28 +36,35 @@ The overall band is the average of the four, rounded the IELTS way.""",
     MULTILEVEL: {
         "name": "Multi-level (CEFR) writing criteria",
         "criteria": [
-            ("ta", "task_completion", "Task completion"),
-            ("cc", "organisation", "Organisation & cohesion"),
+            ("ta", "task_completion", "Task achievement"),
+            ("gra", "grammar", "Grammatical structures"),
             ("lr", "vocabulary", "Vocabulary"),
-            ("gra", "grammar", "Grammar"),
+            ("cc", "organisation", "Coherence & cohesion"),
+            ("ps", "punctuation_and_spelling", "Punctuation & spelling"),
         ],
-        "short": {"ta": "Task", "cc": "Organisation", "lr": "Vocabulary", "gra": "Grammar"},
+        "short": {"ta": "Task", "cc": "Coherence", "lr": "Vocabulary", "gra": "Grammar", "ps": "Punctuation"},
         "max": 6, "step": 0.5,
         "overall_label": "Total score",
-        "guide": """SCORES on four criteria for the national Multi-level (CEFR) writing exam, each 0 to 6 in
-half points, each with two or three sentences of justification that quote the student's writing:
-- Task completion: every point or question in the task is covered, the purpose is clear, the register
-  suits the reader (informal for a friend, formal for an organisation or official), and the length is
-  right. Penalise missing points, wrong register and under-length work.
-- Organisation & cohesion: logical order and paragraphing; for letters, a suitable greeting, opening,
-  closing and sign-off; for essays, an introduction, developed body paragraphs and a conclusion;
-  accurate linking words.
-- Vocabulary: range, accuracy and appropriacy for the register (no slang in formal letters, natural
-  everyday phrases in informal ones), collocation, spelling and word formation.
-- Grammar: range of structures and accuracy, punctuation.
-Score guide for each criterion: 6 = C1 (fully effective, rare slips); 5 = strong B2; 4 = B2;
-3 = B1; 2 = A2; 1 = A1; 0 = nothing relevant to assess.
-The total is the sum of the four (out of 24).""",
+        "guide": """SCORES for the national Multi-level (CEFR) writing exam, new format. Each task is marked on its own
+holistic scale against the level that task is written for, on five criteria, each 0 to 6 in half
+points, each with two or three sentences of justification that quote the student's writing:
+- Task achievement: every point in the task is covered, the purpose is clear, the register and text
+  type are right (informal email to a friend; formal email to the writer of the given letter; an
+  online post, blog post, forum discussion post or journal article for Part 2, where the position or
+  answer to the question must be clear), and the length is right. Penalise missing points, the wrong
+  register or text type, and under-length work.
+- Grammatical structures: range and accuracy of structures for the target level.
+- Vocabulary: range, precision and appropriacy for the register (no slang in formal emails, natural
+  everyday phrases in informal ones), collocation and word formation.
+- Coherence & cohesion: logical order and paragraphing; for emails a suitable greeting, opening,
+  closing and sign-off; for Part 2 a clear introduction, developed paragraphs and a conclusion;
+  accurate, varied linking.
+- Punctuation & spelling: full stops, commas, capitals, apostrophes and spelling.
+TARGET LEVEL by part: Part 1.1 informal email = B1 (about 50 words); Part 1.2 formal email = B2
+(120-150 words); Part 2 online post = C1 (180-200 words). A 6 means the writing fully meets the
+target level for that part with rare slips; 5 = meets it with a few errors; 4 = nearly meets it;
+3 = one level below; 2 = two levels below; 1 = very limited; 0 = nothing relevant to assess.
+The total is the sum of the five (out of 30).""",
     },
     GENERAL: {
         "name": "General English writing criteria",
@@ -89,12 +97,17 @@ KINDS = {
         "brief": "IELTS Writing Task 1 report"},
     2: {"label": "IELTS Task 2 essay", "prefix": "T2", "scheme": IELTS, "words": 250,
         "brief": "IELTS Writing Task 2 essay"},
-    3: {"label": "Multi-level Task 1.1: informal letter", "prefix": "IL", "scheme": MULTILEVEL, "words": 50,
-        "brief": "Multi-level exam Writing Task 1.1, an INFORMAL letter (to a friend or family member)"},
-    4: {"label": "Multi-level Task 1.2: formal letter", "prefix": "FL", "scheme": MULTILEVEL, "words": 120,
-        "brief": "Multi-level exam Writing Task 1.2, a FORMAL letter (to an organisation, manager or official)"},
-    5: {"label": "Multi-level Part 2: essay", "prefix": "ME", "scheme": MULTILEVEL, "words": 180,
-        "brief": "Multi-level exam Writing Part 2 essay"},
+    3: {"label": "Multi-level Part 1.1: informal email (B1, about 50 words)", "prefix": "IL", "scheme": MULTILEVEL,
+        "words": 50, "brief": ("Multi-level exam Writing Part 1.1, an INFORMAL email to a friend, written from the "
+                               "information in a short email. Target level B1, about 50 words")},
+    4: {"label": "Multi-level Part 1.2: formal email (B2, 120-150 words)", "prefix": "FL", "scheme": MULTILEVEL,
+        "words": 120, "brief": ("Multi-level exam Writing Part 1.2, a FORMAL email reply to the writer of the given "
+                                "letter. Target level B2, 120-150 words")},
+    5: {"label": "Multi-level Part 2: online post, blog or forum post (C1, 180-200 words)", "prefix": "ME",
+        "scheme": MULTILEVEL, "words": 180,
+        "brief": ("Multi-level exam Writing Part 2, an online text on a familiar topic: a blog post, forum "
+                  "discussion post or journal article that states a clear position or answers the question. "
+                  "Target level C1, 180-200 words")},
     6: {"label": "General English / Pre-IELTS writing (any topic)", "prefix": "W", "scheme": GENERAL, "words": 100,
         "brief": "General English writing task (follow the text type the question asks for)"},
 }

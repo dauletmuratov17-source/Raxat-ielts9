@@ -236,6 +236,7 @@ ML = {
     "organisation": {"band": 4.5, "comment": "Clear greeting and closing."},
     "vocabulary": {"band": 3.6, "comment": "Some informal words in a formal letter."},
     "grammar": {"band": 4, "comment": "Mostly accurate."},
+    "punctuation_and_spelling": {"band": 4, "comment": "A few missing commas."},
     "grammar_errors": [], "vocabulary_errors": [{"original": "wanna", "correction": "would like to",
                                                  "reason": "Too informal.", "type": "Word choice"}],
     "upgrades": [], "article": {"used": [], "missed": [], "ideas": "", "score": 0},
@@ -270,23 +271,29 @@ class GroupTypeTests(TestCase):
         sub.refresh_from_db()
         self.assertEqual(self.letter.short_label, "FL·1")
         self.assertEqual(sub.ai_lr, Decimal("3.5"))
-        self.assertEqual(sub.overall, 16.0)
-        self.assertEqual(sub.overall_display, "16/24")
+        self.assertEqual(sub.overall, 20.0)
+        self.assertEqual(sub.overall_display, "20/30")
         self.assertEqual(sub.percent, 67)
         self.client.force_login(self.teacher)
         r = self.client.get(sub.get_absolute_url())
-        self.assertContains(r, "Task completion")
+        self.assertContains(r, "Task achievement")
+        self.assertContains(r, "Punctuation &amp; spelling")
         self.assertContains(r, "Total score")
         self.assertContains(r, "Keep AI score")
-        self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "16/24")
-        self.assertContains(self.client.get(reverse("teacher_student", args=[self.s1.pk])), "Organisation")
+        self.assertContains(self.client.get(reverse("teacher_group", args=[self.ml.pk])), "20/30")
+        self.assertContains(self.client.get(reverse("teacher_student", args=[self.s1.pk])), "Coherence")
         self.client.force_login(self.s1)
         self.assertContains(self.client.get(reverse("student_dashboard")), "67%")
         # teacher override on a 0-6 scale
         self.client.force_login(self.teacher)
-        self.client.post(sub.get_absolute_url(), {"t_ta": "5.0", "t_cc": "", "t_lr": "", "t_gra": "", "teacher_comment": ""})
+        self.client.post(sub.get_absolute_url(), {"t_ta": "5.0", "t_cc": "", "t_lr": "", "t_gra": "", "t_ps": "", "teacher_comment": ""})
         sub.refresh_from_db()
-        self.assertEqual(sub.overall, 17.0)
+        self.assertEqual(sub.overall, 21.0)
+        # work marked before the fifth criterion keeps its four and its total out of 24
+        old = Submission.objects.create(task=self.letter, student=self.s1, essay="Dear Sir...", word_count=130,
+                                        ai_ta=4, ai_cc=4.5, ai_lr=3.5, ai_gra=4, status=Submission.MARKED)
+        self.assertEqual(old.overall_display, "16/24")
+        self.assertEqual(len(old.bands), 4)
 
     def test_general_scheme_whole_points(self):
         sub = Submission.objects.create(task=self.topic, student=self.s2, essay="My city is...", word_count=110)

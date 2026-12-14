@@ -196,7 +196,7 @@ def submission_detail(request, pk):
         if request.method == "POST" and form.is_valid():
             s = form.save(commit=False)
             s.reviewed_at = timezone.now()
-            if s.status == Submission.FAILED and all(s.band(k) is not None for k in CRIT_KEYS):
+            if s.status == Submission.FAILED and all(s.band(k) is not None for k in s.crit_keys):
                 s.status = Submission.MARKED
             s.save()
             messages.success(request, "Saved. The student now sees your marks.")
