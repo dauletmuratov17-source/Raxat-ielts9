@@ -9,6 +9,7 @@
   </div>
 </div>
 <nav class="gtabs reg-tabs">{% for g in groups %}<a href="?g={{ g.pk }}&m={{ month|date:'Y-m' }}" class="{% if g.pk == group.pk %}on{% endif %}">{{ g.name }}</a>{% endfor %}</nav>
+<nav class="month-tabs" aria-label="Months">{% for x in tabs %}<a href="?g={{ group.pk }}&m={{ x.m|date:'Y-m' }}" class="{% if x.on %}on{% endif %}">{{ x.m|date:"F Y" }}{% if x.debt %}&nbsp;<small class="down">debt {{ x.debt|som }}</small>{% endif %}</a>{% endfor %}</nav>
 
 <div class="stats">
   <div class="stat"><b>{{ table|length }}</b>students</div>

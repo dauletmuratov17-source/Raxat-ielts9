@@ -338,7 +338,17 @@ def register(request):
         came = sum(1 for c in cells if c["v"] in (Attendance.PRESENT, Attendance.LATE))
         table.append({"n": i, **r, "cells": cells, "came": came})
     today = timezone.localdate()
-    return render(request, "core/teacher/register.html", {
+    # Month tabs, like the 1-ай, 2-ай... columns in the Excel: from the group's first month to next month
+    first = group.attendance_days.order_by("date").values_list("date", flat=True).first()
+    start = min((first or this_month()).replace(day=1), shift_month(this_month(), -2), month)
+    last = max(shift_month(this_month(), 1), month)
+    tabs, m = [], start
+    while m <= last and len(tabs) < 24:
+        used = group.attendance_days.filter(date__gte=m, date__lt=shift_month(m, 1)).exists()
+        debt = totals(month_rows(group, students, m))["owed"] if used and m <= this_month() else None
+        tabs.append({"m": m, "on": m == month, "debt": debt})
+        m = shift_month(m, 1)
+    return render(request, "core/teacher/register.html", {"tabs": tabs,
         "groups": groups, "group": group, "month": month, "prev": shift_month(month, -1), "next": shift_month(month, 1),
         "dates": dates, "table": table, "t": totals(rows), "short": SHORT, "today": today,
         "weekdays": lesson_weekdays(group),

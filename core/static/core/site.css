@@ -455,3 +455,4 @@ td.debt.over{color:var(--blue)}
 .reg-add{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .reg-add label{margin:0}.reg-add input{width:auto}
 table.xl tr.mrow th{border-bottom:0;padding-top:8px;font-size:13px}table.xl tr.mrow b{margin:0 10px}table.xl tr.mrow a{color:var(--mute)}
+.month-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.month-tabs a{padding:5px 12px;border-radius:10px;border:1px solid var(--glass-line,var(--line));color:var(--ink);text-decoration:none;font-size:13px}.month-tabs a.on{background:var(--lime);color:#0b0d08;border-color:var(--lime)}.month-tabs a.on small{color:#7a1a12}
