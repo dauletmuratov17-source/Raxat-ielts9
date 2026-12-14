@@ -22,7 +22,8 @@
 
 {% if table %}
 <div class="scroll reg-wrap"><table class="xl" id="xl" data-g="{{ group.pk }}" data-m="{{ month|date:'Y-m' }}">
-  <thead><tr>
+  <thead><tr class="mrow"><th class="sticky"></th><th class="sticky nm"></th><th></th><th class="c" colspan="{{ dates|length }}"><a href="?g={{ group.pk }}&m={{ prev|date:'Y-m' }}">← {{ prev|date:"F" }}</a> <b>{{ month|date:"F Y" }}</b> <a href="?g={{ group.pk }}&m={{ next|date:'Y-m' }}">{{ next|date:"F" }} →</a></th><th colspan="3"></th></tr>
+  <tr>
     <th class="sticky">№</th><th class="sticky nm">Name</th><th class="num">Fee</th>
     {% for d in dates %}<th class="c d{% if d == today %} today{% endif %}"><button type="button" class="allp" data-d="{{ d|date:'Y-m-d' }}" title="Mark everyone not marked yet as came">{{ d|date:"d" }}<small>{{ d|date:"D" }}</small></button></th>{% endfor %}
     <th class="num sep">Came</th><th class="num">Paid</th><th class="num">Debt</th>

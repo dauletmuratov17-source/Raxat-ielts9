@@ -454,3 +454,4 @@ input.money.ok{outline:2px solid var(--teal)}
 td.debt.over{color:var(--blue)}
 .reg-add{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .reg-add label{margin:0}.reg-add input{width:auto}
+table.xl tr.mrow th{border-bottom:0;padding-top:8px;font-size:13px}table.xl tr.mrow b{margin:0 10px}table.xl tr.mrow a{color:var(--mute)}
