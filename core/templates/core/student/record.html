@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Attendance and fees{% endblock %}
+{% block content %}
+<h2>Attendance and fees</h2>
+
+{% if not att %}<div class="empty">You are not in a group yet.</div>{% endif %}
+{% for a in att %}
+<h3 style="margin-top:22px">{{ a.group.name }}</h3>
+<div class="stats">
+  <div class="stat"><b>{% if a.sum.rate is not None %}{{ a.sum.rate }}%{% else %}–{% endif %}</b>attendance</div>
+  <div class="stat"><b>{{ a.sum.present }}</b>present</div>
+  <div class="stat"><b>{{ a.sum.late }}</b>late</div>
+  <div class="stat"><b class="{% if a.sum.absent %}down{% endif %}">{{ a.sum.absent }}</b>absent</div>
+</div>
+{% if a.recent %}
+<div class="att-days">{% for m in a.recent %}<span class="am-day {{ m.status }}" title="{{ m.get_status_display }}{% if m.day.note %} · {{ m.day.note }}{% endif %}"><span class="am {{ m.status }}">{{ short|get:m.status }}</span>{{ m.day.date|date:"d M" }}</span>{% endfor %}</div>
+<p class="small mute">P present · L late · A absent. Your latest {{ a.recent|length }} lessons.</p>
+{% else %}<p class="small mute">Your teacher hasn't taken attendance yet.</p>{% endif %}
+{% endfor %}
+
+<h2 style="margin-top:34px">Tuition fees</h2>
+{% if owed %}<p class="down"><b>You still owe {{ owed|som }} so'm.</b></p>{% elif pays %}<p class="up">All paid ✓</p>{% endif %}
+{% if pays %}
+<div class="scroll"><table class="stack">
+  <thead><tr><th>Month</th><th>Group</th><th class="num">Fee</th><th class="num">Paid</th><th>Status</th></tr></thead>
+  <tbody>{% for p in pays %}
+    <tr><td data-l="Month"><b>{{ p.month|date:"F Y" }}</b></td><td data-l="Group">{{ p.group.name }}</td>
+      <td data-l="Fee" class="num">{{ p.amount_due|som }}</td><td data-l="Paid" class="num">{{ p.amount_paid|som }}</td>
+      <td data-l="Status"><span class="pay {{ p.status }}">{% if p.status == 'paid' %}Paid{% if p.paid_on %} · {{ p.paid_on|date:"d M" }}{% endif %}{% elif p.status == 'part' %}Owes {{ p.owed|som }}{% elif p.status == 'free' %}No fee{% else %}Not paid{% endif %}</span></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p class="small mute">No fees recorded yet.</p>{% endif %}
+{% endblock %}

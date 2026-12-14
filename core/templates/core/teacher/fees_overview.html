@@ -1,0 +1,49 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Fees{% endblock %}
+{% block content %}
+<div class="rec-head">
+  <h2>Fees and attendance</h2>
+  <div class="month-nav">
+    <a class="btn ghost" href="?m={{ prev|date:'Y-m' }}">←</a><b>{{ month|date:"F Y" }}</b><a class="btn ghost" href="?m={{ next|date:'Y-m' }}">→</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><b>{{ grand.paid|som }}</b>income this month (so'm)</div>
+  <div class="stat"><b>{{ grand.due|som }}</b>expected (so'm)</div>
+  <div class="stat"><b class="{% if grand.owed %}down{% endif %}">{{ grand.owed|som }}</b>still owed (so'm)</div>
+  <div class="stat"><b>{{ grand.n_owe }}</b>student{{ grand.n_owe|pluralize }} still to pay</div>
+</div>
+
+<div class="split">
+<section>
+  <h3>By group</h3>
+  {% if per_group %}
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Group</th><th class="num">Fee</th><th class="num">Collected</th><th class="num">Owed</th><th></th></tr></thead>
+    <tbody>{% for x in per_group %}
+      <tr><td data-l="Group"><b>{{ x.group.name }}</b></td>
+        <td data-l="Fee" class="num">{% if x.group.monthly_fee %}{{ x.group.monthly_fee|som }}{% else %}<span class="down">not set</span>{% endif %}</td>
+        <td data-l="Collected" class="num">{{ x.t.paid|som }}</td>
+        <td data-l="Owed" class="num {% if x.t.owed %}down{% endif %}">{{ x.t.owed|som }}</td>
+        <td style="white-space:nowrap"><a class="btn ghost small" href="{% url 'group_fees' x.group.pk %}?m={{ month|date:'Y-m' }}">Fees</a> <a class="btn ghost small" href="{% url 'group_attendance' x.group.pk %}">Attendance</a></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">No groups yet.</div>{% endif %}
+
+  <h3 style="margin-top:26px">Who still owes for {{ month|date:"F" }}</h3>
+  {% if owing %}
+  <div class="scroll"><table>
+    <tbody>{% for r in owing %}<tr><td><a href="{% url 'group_fees' r.group.pk %}?m={{ month|date:'Y-m' }}"><b>{{ r.student.display_name }}</b></a></td><td class="small mute">{{ r.group.name }}</td><td class="num down">{{ r.p.owed|som }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">Everyone has paid for {{ month|date:"F" }} ✓</div>{% endif %}
+</section>
+<aside>
+  <h3>Income by month</h3>
+  <p class="small mute">Money recorded as paid for each month (so'm).</p>
+  <div class="inc">{% for h in history %}
+    <div class="inc-row"><span>{{ h.month|date:"M Y" }}</span><div class="inc-bar"><i style="width:{{ h.pct }}%"></i></div><b>{{ h.paid|som }}</b></div>
+  {% endfor %}</div>
+</aside>
+</div>
+{% endblock %}

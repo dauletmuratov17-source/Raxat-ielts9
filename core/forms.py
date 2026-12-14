@@ -110,8 +110,16 @@ class JoinGroupForm(forms.Form):
 class GroupForm(forms.ModelForm):
     class Meta:
         model = ClassGroup
-        fields = ["name", "course"]
+        fields = ["name", "course", "monthly_fee"]
         labels = {"name": "Group name"}
+        widgets = {"monthly_fee": forms.NumberInput(attrs={"min": 0, "step": 10000, "placeholder": "300000"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["monthly_fee"].required = False
+
+    def clean_monthly_fee(self):
+        return self.cleaned_data.get("monthly_fee") or 0
 
 
 class TaskForm(forms.ModelForm):

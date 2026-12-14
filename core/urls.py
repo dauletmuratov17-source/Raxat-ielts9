@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import views
+from . import records, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -15,6 +15,7 @@ urlpatterns = [
     path("my/", views.student_dashboard, name="student_dashboard"),
     path("my/homework/", views.student_homework, name="student_homework"),
     path("my/progress/", views.student_progress, name="student_progress"),
+    path("my/record/", records.student_record, name="student_record"),
     path("my/lessons/<int:lesson>/", views.student_lesson, name="student_lesson"),
     path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
     path("tasks/<int:pk>/draft/", views.save_draft, name="save_draft"),
@@ -24,6 +25,9 @@ urlpatterns = [
     # Teacher
     path("teacher/", views.teacher_dashboard, name="teacher_dashboard"),
     path("teacher/groups/<int:pk>/", views.teacher_group, name="teacher_group"),
+    path("teacher/groups/<int:pk>/attendance/", records.group_attendance, name="group_attendance"),
+    path("teacher/groups/<int:pk>/fees/", records.group_fees, name="group_fees"),
+    path("teacher/fees/", records.fees_overview, name="fees_overview"),
     path("teacher/students/<int:pk>/", views.teacher_student, name="teacher_student"),
     path("teacher/tasks/", views.task_list, name="task_list"),
     path("teacher/mark-all/", views.mark_all_waiting, name="mark_all_waiting"),

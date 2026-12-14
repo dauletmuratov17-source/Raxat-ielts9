@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import ClassGroup, Submission, Task, User
+from .models import ClassGroup, Submission, Task, User, AttendanceDay, Payment
 
 
 @admin.register(User)
@@ -28,3 +28,15 @@ class SubmissionAdmin(admin.ModelAdmin):
     list_display = ("student", "task", "submitted_at", "status", "is_rewrite")
     list_filter = ("status", "task", "is_rewrite")
     search_fields = ("student__username", "student__first_name", "student__last_name")
+
+
+@admin.register(AttendanceDay)
+class AttendanceDayAdmin(admin.ModelAdmin):
+    list_display = ("group", "date", "note")
+    list_filter = ("group",)
+
+
+@admin.register(Payment)
+class PaymentAdmin(admin.ModelAdmin):
+    list_display = ("student", "group", "month", "amount_due", "amount_paid", "paid_on")
+    list_filter = ("group", "month")

@@ -1,0 +1,59 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Attendance · {{ group.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'teacher_group' group.pk %}">← {{ group.name }}</a></p>
+<div class="rec-head">
+  <h2>Attendance <span class="tag">{{ group.name }}</span></h2>
+  <a class="btn ghost" href="{% url 'group_fees' group.pk %}">Fees for this group →</a>
+</div>
+
+<div class="card">
+  <form method="get" class="form rec-date">
+    <label for="d">Lesson date</label>
+    <input type="date" id="d" name="date" value="{{ day_date|date:'Y-m-d' }}" onchange="this.form.submit()">
+    {% if day_date != today %}<a href="?date={{ today|date:'Y-m-d' }}" class="small">Today</a>{% endif %}
+    <span class="small mute">{% if day %}Already saved. Change anything and save again.{% else %}Not taken yet. Everyone starts as present.{% endif %}</span>
+  </form>
+
+  {% if form_rows %}
+  <form method="post" class="form">{% csrf_token %}
+    <input type="hidden" name="date" value="{{ day_date|date:'Y-m-d' }}">
+    <div class="att-list">
+      {% for r in form_rows %}
+      <div class="att-row">
+        <b>{{ r.student.display_name }}</b>
+        <div class="att-pick" role="radiogroup" aria-label="{{ r.student.display_name }}">
+          <label class="p"><input type="radio" name="s{{ r.student.pk }}" value="present"{% if r.status == 'present' %} checked{% endif %}><span>Present</span></label>
+          <label class="l"><input type="radio" name="s{{ r.student.pk }}" value="late"{% if r.status == 'late' %} checked{% endif %}><span>Late</span></label>
+          <label class="a"><input type="radio" name="s{{ r.student.pk }}" value="absent"{% if r.status == 'absent' %} checked{% endif %}><span>Absent</span></label>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="rec-save">
+      <input name="note" value="{{ day.note|default:'' }}" placeholder="Note (optional), e.g. Lesson 4" maxlength="120">
+      <button>Save attendance</button>
+    </div>
+  </form>
+  {% if day %}
+  <form method="post" class="inline" style="margin-top:8px" onsubmit="return confirm('Delete the attendance for {{ day_date|date:"d M" }}?')">{% csrf_token %}
+    <input type="hidden" name="date" value="{{ day_date|date:'Y-m-d' }}"><button class="ghost small" name="delete_day" value="1">Delete this day</button>
+  </form>
+  {% endif %}
+  {% else %}<div class="empty">No students in this group yet.</div>{% endif %}
+</div>
+
+<h2 style="margin-top:30px">Record</h2>
+{% if days %}
+<p class="small mute">The last {{ days|length }} lesson days{% if total_days > days|length %} (of {{ total_days }}){% endif %}. Click a date to change it. The rate counts late as attended.</p>
+<div class="scroll"><table class="att-grid">
+  <thead><tr><th>Student</th>{% for d in days %}<th class="c"><a href="?date={{ d.date|date:'Y-m-d' }}" title="{{ d.note }}">{{ d.date|date:"d M" }}</a></th>{% endfor %}<th class="num sep">Rate</th><th class="num">Absent</th><th class="num">Late</th></tr></thead>
+  <tbody>{% for r in grid %}
+    <tr><td><a href="{% url 'teacher_student' r.student.pk %}">{{ r.student.display_name }}</a></td>
+      {% for c in r.cells %}<td class="c">{% if c %}<span class="am {{ c }}">{{ short|get:c }}</span>{% else %}<span class="mute">·</span>{% endif %}</td>{% endfor %}
+      <td class="num sep {% if r.sum.rate is not None and r.sum.rate < 80 %}down{% endif %}">{% if r.sum.rate is not None %}{{ r.sum.rate }}%{% else %}–{% endif %}</td>
+      <td class="num">{{ r.sum.absent }}</td><td class="num">{{ r.sum.late }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<div class="empty">No attendance yet. Mark today's lesson above.</div>{% endif %}
+{% endblock %}

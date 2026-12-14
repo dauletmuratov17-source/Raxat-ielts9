@@ -623,3 +623,76 @@ class RichFeedbackTests(ImprovementTests):
         self.assertNotContains(r, "Bad question")
         # old feedback without the new parts still renders
         self.assertEqual(self.client.get(old.get_absolute_url()).status_code, 200)
+
+
+class AttendanceAndFeesTests(TestCase):
+    def setUp(self):
+        from django.utils import timezone
+        self.today = timezone.localdate()
+        self.month = self.today.replace(day=1)
+        self.teacher = User.objects.create_user("rakhat", password="pass12345!", role=User.TEACHER)
+        self.group = ClassGroup.objects.create(name="Multi A", teacher=self.teacher, monthly_fee=300000)
+        self.a = User.objects.create_user("ali", password="pass12345!", first_name="Ali")
+        self.b = User.objects.create_user("bek", password="pass12345!", first_name="Bek")
+        self.group.students.add(self.a, self.b)
+        self.client.login(username="rakhat", password="pass12345!")
+
+    def test_take_attendance_and_student_sees_it(self):
+        from .models import Attendance
+        url = reverse("group_attendance", args=[self.group.pk])
+        self.assertContains(self.client.get(url), "Not taken yet")
+        r = self.client.post(url, {"date": self.today.isoformat(), f"s{self.a.pk}": "present",
+                                   f"s{self.b.pk}": "absent", "note": "Lesson 1"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Attendance.objects.get(student=self.b).status, "absent")
+        # Saving the same day again updates instead of duplicating
+        self.client.post(url, {"date": self.today.isoformat(), f"s{self.a.pk}": "late", f"s{self.b.pk}": "absent"})
+        self.assertEqual(Attendance.objects.count(), 2)
+        self.assertEqual(Attendance.objects.get(student=self.a).status, "late")
+        page = self.client.get(url)
+        self.assertContains(page, "Already saved")
+        self.assertContains(page, "100%")  # Ali: late counts as attended
+        self.client.logout()
+        self.client.login(username="bek", password="pass12345!")
+        me = self.client.get(reverse("student_record"))
+        self.assertContains(me, "Multi A")
+        self.assertContains(me, "0%")
+        self.assertContains(me, "You still owe 300 000 so'm")
+
+    def test_fees_paid_in_full_part_and_overview(self):
+        from .models import Payment
+        url = reverse("group_fees", args=[self.group.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "600 000")  # expected for 2 students
+        self.client.post(url, {"m": self.month.strftime("%Y-%m"), "full": str(self.a.pk),
+                               f"due{self.a.pk}": "300000", f"paid{self.a.pk}": "0",
+                               f"due{self.b.pk}": "300000", f"paid{self.b.pk}": "0"})
+        p = Payment.objects.get(student=self.a)
+        self.assertEqual((p.amount_paid, p.status, p.paid_on), (300000, "paid", self.today))
+        self.assertFalse(Payment.objects.filter(student=self.b).exists())
+        # Bek pays part, with a note
+        self.client.post(url, {"m": self.month.strftime("%Y-%m"),
+                               f"due{self.a.pk}": "300000", f"paid{self.a.pk}": "300000",
+                               f"due{self.b.pk}": "300000", f"paid{self.b.pk}": "100000", f"note{self.b.pk}": "cash"})
+        pb = Payment.objects.get(student=self.b)
+        self.assertEqual((pb.owed, pb.status, pb.note), (200000, "part", "cash"))
+        ov = self.client.get(reverse("fees_overview"))
+        self.assertContains(ov, "400 000")  # collected
+        self.assertContains(ov, "200 000")  # owed
+        self.assertContains(ov, "Bek")
+
+    def test_set_fee_and_students_cannot_open_teacher_pages(self):
+        url = reverse("group_fees", args=[self.group.pk])
+        self.client.post(url, {"m": self.month.strftime("%Y-%m"), "set_fee": "1", "monthly_fee": "400000"})
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.monthly_fee, 400000)
+        self.client.logout()
+        self.client.login(username="ali", password="pass12345!")
+        for name in ("group_fees", "group_attendance"):
+            r = self.client.get(reverse(name, args=[self.group.pk]))
+            self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.client.get(reverse("fees_overview")).status_code, 302)
+
+    def test_group_form_fee_is_optional(self):
+        r = self.client.post(reverse("teacher_dashboard"), {"name": "New G", "course": "ielts"})
+        self.assertEqual(ClassGroup.objects.get(name="New G").monthly_fee, 0)

@@ -28,3 +28,17 @@ def signed(value):
 @register.filter
 def shade(value):
     return mark_safe(band_style(value))
+
+
+@register.filter
+def som(value):
+    """Money in so'm with spaces between thousands: 300000 -> 300 000."""
+    try:
+        return f"{int(value):,}".replace(",", " ")
+    except (TypeError, ValueError):
+        return "–"
+
+
+@register.filter
+def get(d, key):
+    return d.get(key) if hasattr(d, "get") else None

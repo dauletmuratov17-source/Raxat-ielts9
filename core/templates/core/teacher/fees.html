@@ -1,0 +1,44 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Fees · {{ group.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'teacher_group' group.pk %}">← {{ group.name }}</a> · <a href="{% url 'fees_overview' %}?m={{ month|date:'Y-m' }}">All groups</a></p>
+<div class="rec-head">
+  <h2>Fees <span class="tag">{{ group.name }}</span></h2>
+  <div class="month-nav">
+    <a class="btn ghost" href="?m={{ prev|date:'Y-m' }}">←</a><b>{{ month|date:"F Y" }}</b><a class="btn ghost" href="?m={{ next|date:'Y-m' }}">→</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><b>{{ t.paid|som }}</b>collected (so'm)</div>
+  <div class="stat"><b>{{ t.due|som }}</b>expected (so'm)</div>
+  <div class="stat"><b class="{% if t.owed %}down{% endif %}">{{ t.owed|som }}</b>still owed (so'm)</div>
+  <div class="stat"><b>{{ t.n_owe }}/{{ t.n }}</b>students still to pay</div>
+</div>
+
+<form method="post" class="form fee-set">{% csrf_token %}<input type="hidden" name="m" value="{{ month|date:'Y-m' }}">
+  <label for="fee">Monthly fee per student (so'm)</label>
+  <input id="fee" type="number" name="monthly_fee" min="0" step="10000" value="{{ group.monthly_fee }}">
+  <button class="ghost" name="set_fee" value="1">Set fee</button>
+  {% if not group.monthly_fee %}<span class="small down">Set the fee first, e.g. 300000 or 400000.</span>{% endif %}
+</form>
+
+{% if rows %}
+<form method="post" class="form">{% csrf_token %}<input type="hidden" name="m" value="{{ month|date:'Y-m' }}">
+<div class="scroll"><table class="fees stack">
+  <thead><tr><th>Student</th><th class="num">Fee</th><th class="num">Paid</th><th>Status</th><th>Note</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}{% with p=r.p s=r.student %}
+    <tr>
+      <td data-l="Student"><a href="{% url 'teacher_student' s.pk %}"><b>{{ s.display_name }}</b></a></td>
+      <td data-l="Fee" class="num"><input type="number" name="due{{ s.pk }}" value="{{ p.amount_due }}" min="0" step="10000" aria-label="Fee for {{ s.display_name }}"></td>
+      <td data-l="Paid" class="num"><input type="number" name="paid{{ s.pk }}" value="{{ p.amount_paid }}" min="0" step="10000" aria-label="Paid by {{ s.display_name }}"></td>
+      <td data-l="Status"><span class="pay {{ p.status }}">{% if p.status == 'paid' %}Paid{% if p.paid_on %} · {{ p.paid_on|date:"d M" }}{% endif %}{% elif p.status == 'part' %}Owes {{ p.owed|som }}{% elif p.status == 'free' %}No fee{% else %}Not paid{% endif %}</span></td>
+      <td data-l="Note"><input name="note{{ s.pk }}" value="{{ p.note }}" maxlength="120" placeholder="e.g. cash, Click, discount"></td>
+      <td>{% if p.owed %}<button class="ghost small" name="full" value="{{ s.pk }}">Paid in full</button>{% endif %}</td>
+    </tr>
+  {% endwith %}{% endfor %}</tbody>
+</table></div>
+<div class="rec-save"><span class="small mute">Change a fee for a discount. Type part of the fee in Paid if they paid only some of it.</span><button>Save all</button></div>
+</form>
+{% else %}<div class="empty">No students in this group yet.</div>{% endif %}
+{% endblock %}

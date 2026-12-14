@@ -28,6 +28,7 @@
   <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:460px">{% csrf_token %}
     <div style="flex:1">{{ group_form.name.errors }}<label for="id_name">Group name</label>{{ group_form.name }}</div>
     <div style="flex:1"><label for="id_course">Group type</label>{{ group_form.course }}</div>
+    <div style="flex:1"><label for="id_monthly_fee">Monthly fee (so'm)</label>{{ group_form.monthly_fee }}</div>
     <button>Create</button>
   </form>
 

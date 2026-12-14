@@ -388,3 +388,43 @@ th,td{border-bottom-color:var(--line)}
 @media (max-width:640px){.next-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:2px}.next-row .small{grid-column:2/4;grid-row:2}.next-row .go{grid-column:3;grid-row:1}}
 .prog-split{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
 @media(max-width:800px){.prog-split{grid-template-columns:minmax(0,1fr)}}
+
+/* ---- Attendance and fees ---- */
+.rec-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.rec-head h2{margin:0}
+.rec-date{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.rec-date label{margin:0}.rec-date input{width:auto}
+.att-list{display:grid;gap:6px}
+.att-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--glass-line,var(--line))}
+.att-pick{display:flex;gap:6px}
+.att-pick label{margin:0;cursor:pointer}
+.att-pick input{position:absolute;opacity:0;pointer-events:none}
+.att-pick span{display:inline-flex;align-items:center;min-height:38px;padding:4px 14px;border-radius:999px;border:1px solid var(--glass-line,var(--line));font-size:14px;transition:background .15s,color .15s}
+.att-pick input:focus-visible+span{outline:2px solid var(--lime)}
+.att-pick .p input:checked+span{background:var(--teal);border-color:var(--teal);color:#0b0d08}
+.att-pick .l input:checked+span{background:var(--ochre);border-color:var(--ochre);color:#0b0d08}
+.att-pick .a input:checked+span{background:var(--red);border-color:var(--red);color:#0b0d08}
+.rec-save{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:14px}
+.rec-save input{flex:1;min-width:200px}
+.am{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;font:600 12px ui-monospace,monospace}
+.am.present{background:color-mix(in srgb,var(--teal) 22%,transparent);color:var(--teal)}
+.am.late{background:color-mix(in srgb,var(--ochre) 22%,transparent);color:var(--ochre)}
+.am.absent{background:color-mix(in srgb,var(--red) 22%,transparent);color:var(--red)}
+.att-grid th a{color:var(--ink);font-size:12px;white-space:nowrap}
+.att-days{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.am-day{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:3px 10px 3px 3px;border-radius:999px;border:1px solid var(--glass-line,var(--line))}
+.month-nav{display:flex;align-items:center;gap:10px}
+.month-nav .btn{min-height:36px;padding:4px 14px}
+.fee-set{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px}
+.fee-set label{margin:0}.fee-set input{width:160px}
+table.fees input{width:130px;min-height:36px;padding:4px 8px}
+table.fees td:nth-child(5) input{width:100%;min-width:140px}
+.pay{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--glass-line,var(--line));white-space:nowrap}
+.pay.paid{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 45%,transparent)}
+.pay.part{color:var(--ochre);border-color:color-mix(in srgb,var(--ochre) 45%,transparent)}
+.pay.owes{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.inc{display:grid;gap:8px}
+.inc-row{display:grid;grid-template-columns:70px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:14px}
+.inc-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.inc-bar i{display:block;height:100%;background:var(--lime);border-radius:99px}
+@media(max-width:600px){table.fees input{width:100%}}

@@ -66,6 +66,8 @@ class ClassGroup(models.Model):
     course = models.CharField("Group type", max_length=12, choices=sch.COURSE_CHOICES, default="ielts",
                               help_text="Decides which homework types and marking criteria fit this group.")
     join_code = models.CharField(max_length=8, unique=True, default=new_join_code)
+    monthly_fee = models.PositiveIntegerField("Monthly fee (so'm)", default=0,
+                                              help_text="What each student pays per month, e.g. 300000.")
     teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="teaching_groups")
     students = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="class_groups", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -261,3 +263,56 @@ class Draft(models.Model):
 
     class Meta:
         unique_together = [("task", "student")]
+
+
+class AttendanceDay(models.Model):
+    """One lesson day for a group: the teacher marks who came."""
+    group = models.ForeignKey(ClassGroup, on_delete=models.CASCADE, related_name="attendance_days")
+    date = models.DateField()
+    note = models.CharField(max_length=120, blank=True, help_text="Optional, e.g. Lesson 3 or Mock test.")
+
+    class Meta:
+        ordering = ["-date"]
+        unique_together = [("group", "date")]
+
+    def __str__(self):
+        return f"{self.group} {self.date}"
+
+
+class Attendance(models.Model):
+    PRESENT, LATE, ABSENT = "present", "late", "absent"
+    STATUS_CHOICES = [(PRESENT, "Present"), (LATE, "Late"), (ABSENT, "Absent")]
+
+    day = models.ForeignKey(AttendanceDay, on_delete=models.CASCADE, related_name="marks")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="attendance")
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default=PRESENT)
+
+    class Meta:
+        unique_together = [("day", "student")]
+
+
+class Payment(models.Model):
+    """A student's tuition for one group and one month (month is stored as its first day)."""
+    group = models.ForeignKey(ClassGroup, on_delete=models.CASCADE, related_name="payments")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="payments")
+    month = models.DateField()
+    amount_due = models.PositiveIntegerField(default=0)
+    amount_paid = models.PositiveIntegerField(default=0)
+    paid_on = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["-month"]
+        unique_together = [("group", "student", "month")]
+
+    @property
+    def owed(self):
+        return max(0, self.amount_due - self.amount_paid)
+
+    @property
+    def status(self):
+        if self.amount_due == 0:
+            return "free"
+        if self.amount_paid >= self.amount_due:
+            return "paid"
+        return "part" if self.amount_paid else "owes"
