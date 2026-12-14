@@ -2,7 +2,7 @@ from django import forms
 
 from . import schemes as sch
 
-from .models import ClassGroup, Submission, Task, User
+from .models import WEEKDAYS, ClassGroup, Submission, Task, User, days_from_name
 
 
 class StudentSignupForm(forms.ModelForm):
@@ -108,6 +108,10 @@ class JoinGroupForm(forms.Form):
 
 
 class GroupForm(forms.ModelForm):
+    days = forms.MultipleChoiceField(label="Lesson days", choices=WEEKDAYS, required=False,
+                                     widget=forms.CheckboxSelectMultiple(attrs={"class": "wd"}),
+                                     help_text="Leave empty to take them from the name (135 = Mon, Wed, Fri; 246 = Tue, Thu, Sat).")
+
     class Meta:
         model = ClassGroup
         fields = ["name", "course", "monthly_fee"]
@@ -117,6 +121,15 @@ class GroupForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["monthly_fee"].required = False
+        if self.instance and self.instance.pk:
+            self.initial["days"] = [str(d) for d in self.instance.weekdays]
+
+    def save(self, commit=True):
+        g = super().save(commit=False)
+        g.lesson_days = "".join(sorted(self.cleaned_data.get("days") or [])) or days_from_name(g.name)
+        if commit:
+            g.save()
+        return g
 
     def clean_monthly_fee(self):
         return self.cleaned_data.get("monthly_fee") or 0

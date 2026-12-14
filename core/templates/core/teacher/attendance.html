@@ -8,12 +8,14 @@
 </div>
 
 <div class="card">
-  <form method="get" class="form rec-date">
-    <label for="d">Lesson date</label>
-    <input type="date" id="d" name="date" value="{{ day_date|date:'Y-m-d' }}" onchange="this.form.submit()">
-    {% if day_date != today %}<a href="?date={{ today|date:'Y-m-d' }}" class="small">Today</a>{% endif %}
-    <span class="small mute">{% if day %}Already saved. Change anything and save again.{% else %}Not taken yet. Everyone starts as present.{% endif %}</span>
-  </form>
+  <div class="day-chips">
+    <a class="small" href="?date={{ prev|date:'Y-m-d' }}">← {{ prev|date:"M" }}</a>
+    <b>{{ day_date|date:"F" }}</b>
+    {% for c in chips %}<a href="?date={{ c.d|date:'Y-m-d' }}" class="chip{% if c.d == day_date %} on{% endif %}{% if c.done %} done{% endif %}{% if c.d > today %} later{% endif %}" title="{% if c.done %}Taken{% else %}Not taken yet{% endif %}">{{ c.d|date:"D" }} <b>{{ c.d|date:"d" }}</b>{% if c.done %} ✓{% endif %}</a>{% empty %}<span class="small mute">No lesson days set for this group. <a href="{% url 'teacher_group' group.pk %}#days">Set them</a>.</span>{% endfor %}
+    <a class="small" href="?date={{ next|date:'Y-m-d' }}">{{ next|date:"M" }} →</a>
+  </div>
+  <p class="small mute">{{ day_date|date:"l d F" }}: {% if day %}already saved. Change anything and save again.{% else %}not taken yet. Everyone starts as present, so just tap the ones who were absent or late.{% endif %}
+    {% if group.weekdays %}Lessons on {{ group.weekday_names }}.{% endif %}</p>
 
   {% if form_rows %}
   <form method="post" class="form">{% csrf_token %}

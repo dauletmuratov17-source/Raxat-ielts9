@@ -1,4 +1,5 @@
 """Run with:  python manage.py test"""
+import datetime as dt
 from decimal import Decimal
 from unittest import mock
 
@@ -640,7 +641,7 @@ class AttendanceAndFeesTests(TestCase):
     def test_take_attendance_and_student_sees_it(self):
         from .models import Attendance
         url = reverse("group_attendance", args=[self.group.pk])
-        self.assertContains(self.client.get(url), "Not taken yet")
+        self.assertContains(self.client.get(url), "not taken yet")
         r = self.client.post(url, {"date": self.today.isoformat(), f"s{self.a.pk}": "present",
                                    f"s{self.b.pk}": "absent", "note": "Lesson 1"})
         self.assertEqual(r.status_code, 302)
@@ -650,7 +651,7 @@ class AttendanceAndFeesTests(TestCase):
         self.assertEqual(Attendance.objects.count(), 2)
         self.assertEqual(Attendance.objects.get(student=self.a).status, "late")
         page = self.client.get(url)
-        self.assertContains(page, "Already saved")
+        self.assertContains(page, "already saved")
         self.assertContains(page, "100%")  # Ali: late counts as attended
         self.client.logout()
         self.client.login(username="bek", password="pass12345!")
@@ -803,3 +804,39 @@ class RegisterTests(TestCase):
         other = User.objects.create_user("x", password="pass12345!")
         r = self.client.post(save, {"g": self.group.pk, "s": other.pk, "what": "mark", "d": "2026-11-10", "v": "present"})
         self.assertEqual(r.status_code, 404)
+
+    def test_lesson_days_days_off_and_group_setting(self):
+        from .models import AttendanceDay, Attendance, DayOff, days_from_name
+        self.assertEqual(days_from_name("Multilevel246"), "246")
+        self.assertEqual(days_from_name("general1351600"), "135")
+        self.assertEqual(self.group.lesson_days, "246")
+        url = reverse("register") + f"?g={self.group.pk}&m=2026-12"
+        page = self.client.get(url)
+        self.assertContains(page, 'data-d="2026-12-29"')
+        # an empty day off the schedule is not shown; one with marks is (make-up lesson)
+        AttendanceDay.objects.create(group=self.group, date=dt.date(2026, 12, 7))
+        d2 = AttendanceDay.objects.create(group=self.group, date=dt.date(2026, 12, 14))
+        Attendance.objects.create(day=d2, student=self.s, status="present")
+        page = self.client.get(url)
+        self.assertNotContains(page, 'data-d="2026-12-07"')
+        self.assertContains(page, 'data-d="2026-12-14"')
+        # take 29 and 31 Dec off for all groups
+        for d in ("2026-12-29", "2026-12-31"):
+            self.client.post(url, {"off_date": d, "scope": "all"})
+        page = self.client.get(url)
+        self.assertNotContains(page, 'data-d="2026-12-29"')
+        self.assertEqual(DayOff.objects.filter(group__isnull=True).count(), 2)
+        other = ClassGroup.objects.create(name="IELTS1350900", teacher=self.teacher)
+        other.students.add(self.s)
+        page = self.client.get(reverse("register") + f"?g={other.pk}&m=2026-12")
+        self.assertContains(page, 'data-d="2026-12-30"')  # a Wednesday, still on
+        self.client.post(url, {"restore": DayOff.objects.get(date=dt.date(2026, 12, 29)).pk})
+        self.assertContains(self.client.get(url), 'data-d="2026-12-29"')
+        # change the lesson days on the group page
+        self.client.post(reverse("teacher_group", args=[self.group.pk]),
+                         {"rename": "1", "name": "MULTI2460900", "course": self.group.course, "monthly_fee": "300000", "days": ["1", "3"]})
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.weekdays, [1, 3])
+        page = self.client.get(reverse("group_attendance", args=[self.group.pk]) + "?date=2026-12-02")
+        self.assertContains(page, "?date=2026-12-07")
+        self.assertNotContains(page, "?date=2026-12-08")

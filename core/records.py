@@ -9,7 +9,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Attendance, AttendanceDay, ClassGroup, Payment, StudentFee, User
+from django.db.models import Q
+
+from .models import Attendance, AttendanceDay, ClassGroup, DayOff, Payment, StudentFee, User
 from .views import teacher_groups, teacher_required
 
 STATUSES = [Attendance.PRESENT, Attendance.LATE, Attendance.ABSENT]
@@ -67,7 +69,7 @@ def group_attendance(request, pk):
     group = get_object_or_404(teacher_groups(request.user), pk=pk)
     students = _students(group)
     today = timezone.localdate()
-    day_date = _date(request.POST.get("date") or request.GET.get("date"), today)
+    day_date = _date(request.POST.get("date") or request.GET.get("date"), last_lesson(group, today))
 
     if request.method == "POST":
         if "delete_day" in request.POST:
@@ -90,6 +92,7 @@ def group_attendance(request, pk):
     current = {m.student_id: m.status for m in day.marks.all()} if day else {}
     form_rows = [{"student": s, "status": current.get(s.pk, Attendance.PRESENT)} for s in students]
 
+    taken = set(group.attendance_days.filter(marks__isnull=False).values_list("date", flat=True))
     days = list(group.attendance_days.prefetch_related("marks")[:12])[::-1]  # oldest first, newest on the right
     all_marks = list(Attendance.objects.filter(day__group=group, student__in=students))
     by_student = defaultdict(list)
@@ -103,6 +106,8 @@ def group_attendance(request, pk):
     return render(request, "core/teacher/attendance.html", {
         "group": group, "day_date": day_date, "day": day, "form_rows": form_rows, "today": today,
         "days": days, "grid": grid, "short": SHORT, "total_days": group.attendance_days.count(),
+        "chips": [{"d": d, "done": d in taken} for d in register_dates(group, day_date.replace(day=1))],
+        "prev": shift_month(day_date.replace(day=1), -1), "next": shift_month(day_date.replace(day=1), 1),
     })
 
 
@@ -296,18 +301,45 @@ CYCLE = ["", Attendance.PRESENT, Attendance.ABSENT, Attendance.LATE]
 
 
 def lesson_weekdays(group):
-    """Lesson days from a group name like MULTI2460900 or 'IELTS 135 0900': 1=Mon ... 7=Sun."""
-    m = _re.match(r"^[A-Za-z]+([1-7]{3})(\d{4})$", _re.sub(r"[^A-Za-z0-9]", "", group.name))
-    return sorted({int(c) for c in m.group(1)}) if m else []
+    """The group's lesson weekdays, 1=Mon ... 7=Sun (set on the group page, or taken from its name)."""
+    return group.weekdays
 
 
-def register_dates(group, month):
+def days_off(group, month):
+    """Days off in the month for this group: its own and the teacher's all-group ones."""
     end = shift_month(month, 1)
-    have = set(group.attendance_days.filter(date__gte=month, date__lt=end).values_list("date", flat=True))
+    return list(DayOff.objects.filter(Q(group=group) | Q(group__isnull=True), teacher=group.teacher,
+                                      date__gte=month, date__lt=end).select_related("group"))
+
+
+def lesson_dates(group, month, off=None):
+    """The month's dates that fall on the group's lesson days, minus days off."""
     wd = lesson_weekdays(group)
-    planned = {month.replace(day=d) for d in range(1, calendar.monthrange(month.year, month.month)[1] + 1)
-               if month.replace(day=d).isoweekday() in wd}
-    return sorted(have | planned)
+    off = {o.date for o in (days_off(group, month) if off is None else off)}
+    return [month.replace(day=d) for d in range(1, calendar.monthrange(month.year, month.month)[1] + 1)
+            if month.replace(day=d).isoweekday() in wd and month.replace(day=d) not in off]
+
+
+def register_dates(group, month, off=None):
+    """Lesson days only. Any other day shows only if someone was marked on it (a make-up lesson)."""
+    end = shift_month(month, 1)
+    extra = set(group.attendance_days.filter(date__gte=month, date__lt=end, marks__isnull=False)
+                .values_list("date", flat=True))
+    planned = lesson_dates(group, month, off)
+    if not planned:  # no schedule known: fall back to the days already taken
+        extra |= set(group.attendance_days.filter(date__gte=month, date__lt=end).values_list("date", flat=True))
+    return sorted(set(planned) | extra)
+
+
+def last_lesson(group, today):
+    """Today if it's a lesson day, otherwise the most recent lesson day."""
+    wd = lesson_weekdays(group)
+    if not wd:
+        return today
+    d = today
+    while d.isoweekday() not in wd:
+        d -= dt.timedelta(days=1)
+    return d
 
 
 @teacher_required
@@ -318,15 +350,30 @@ def register(request):
     gid = request.GET.get("g")
     group = next((g for g in groups if str(g.pk) == gid), groups[0])
     month = _month(request.GET.get("m"), this_month())
-    if request.method == "POST" and request.POST.get("add_date"):
-        d = _date(request.POST.get("add_date"), None)
-        if d:
-            AttendanceDay.objects.get_or_create(group=group, date=d)
-            month = d.replace(day=1)
+    if request.method == "POST":
+        if request.POST.get("add_date"):
+            d = _date(request.POST.get("add_date"), None)
+            if d:
+                AttendanceDay.objects.get_or_create(group=group, date=d)
+                DayOff.objects.filter(Q(group=group) | Q(group__isnull=True), teacher=request.user, date=d).delete()
+                month = d.replace(day=1)
+                messages.success(request, f"{d:%d %b} added as an extra lesson.")
+        elif request.POST.get("off_date"):
+            d = _date(request.POST.get("off_date"), None)
+            if d:
+                everyone = request.POST.get("scope") == "all"
+                DayOff.objects.get_or_create(teacher=request.user, group=None if everyone else group, date=d)
+                month = d.replace(day=1)
+                messages.success(request, f"No lesson on {d:%d %b} for {'all groups' if everyone else group.name}. "
+                                          "Marks already made that day are kept.")
+        elif request.POST.get("restore"):
+            DayOff.objects.filter(teacher=request.user, pk=request.POST.get("restore")).delete()
+            messages.success(request, "That day is a lesson day again.")
         return redirect(reverse("register") + f"?g={group.pk}&m={month:%Y-%m}")
 
     students = _students(group)
-    dates = register_dates(group, month)
+    off = days_off(group, month)
+    dates = register_dates(group, month, off)
     end = shift_month(month, 1)
     marks = {(m.student_id, m.day.date): m.status for m in Attendance.objects.filter(
         day__group=group, day__date__gte=month, day__date__lt=end).select_related("day")}
@@ -351,7 +398,9 @@ def register(request):
     return render(request, "core/teacher/register.html", {"tabs": tabs,
         "groups": groups, "group": group, "month": month, "prev": shift_month(month, -1), "next": shift_month(month, 1),
         "dates": dates, "table": table, "t": totals(rows), "short": SHORT, "today": today,
-        "weekdays": lesson_weekdays(group),
+        "weekdays": lesson_weekdays(group), "offs": off,
+        "taught": sum(1 for d in dates if d <= today), "left": sum(1 for d in dates if d > today),
+        "now": last_lesson(group, today) if month == this_month() else None,
     })
 
 

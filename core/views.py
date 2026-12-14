@@ -564,7 +564,7 @@ def teacher_group(request, pk):
             form = GroupForm(request.POST, instance=group)
             if form.is_valid():
                 form.save()
-                messages.success(request, "Group renamed.")
+                messages.success(request, "Group saved.")
         elif "remove" in request.POST:
             group.students.remove(request.POST.get("remove"))
             messages.success(request, "Student removed from the group.")

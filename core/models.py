@@ -1,3 +1,4 @@
+import re
 import math
 import secrets
 from decimal import Decimal
@@ -61,6 +62,15 @@ def new_join_code():
     return "".join(secrets.choice(alphabet) for _ in range(6))
 
 
+WEEKDAYS = [("1", "Mon"), ("2", "Tue"), ("3", "Wed"), ("4", "Thu"), ("5", "Fri"), ("6", "Sat"), ("7", "Sun")]
+
+
+def days_from_name(name):
+    """Lesson days from a group name like MULTI2460900, Multilevel246 or 'IELTS 135 0900': '246' = Tue, Thu, Sat."""
+    m = re.match(r"^[A-Za-z]+([1-7]{3})(\d{4})?$", re.sub(r"[^A-Za-z0-9]", "", name or ""))
+    return "".join(sorted(set(m.group(1)))) if m else ""
+
+
 class ClassGroup(models.Model):
     name = models.CharField(max_length=100)
     course = models.CharField("Group type", max_length=12, choices=sch.COURSE_CHOICES, default="ielts",
@@ -68,6 +78,8 @@ class ClassGroup(models.Model):
     join_code = models.CharField(max_length=8, unique=True, default=new_join_code)
     monthly_fee = models.PositiveIntegerField("Monthly fee (so'm)", default=0,
                                               help_text="What each student pays per month, e.g. 300000.")
+    lesson_days = models.CharField("Lesson days", max_length=7, blank=True, default="",
+                                   help_text="Weekdays the group meets, 1=Mon ... 7=Sun, e.g. 135 or 246.")
     teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="teaching_groups")
     students = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="class_groups", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -80,6 +92,21 @@ class ClassGroup(models.Model):
 
     def get_absolute_url(self):
         return reverse("teacher_group", args=[self.pk])
+
+    @property
+    def weekdays(self):
+        """Lesson weekdays as numbers, 1=Mon ... 7=Sun."""
+        return sorted({int(c) for c in (self.lesson_days or days_from_name(self.name)) if c in "1234567"})
+
+    @property
+    def weekday_names(self):
+        names = dict(WEEKDAYS)
+        return ", ".join(names[str(d)] for d in self.weekdays)
+
+    def save(self, *args, **kwargs):
+        if not self.lesson_days:
+            self.lesson_days = days_from_name(self.name)
+        super().save(*args, **kwargs)
 
 
 class Task(models.Model):
@@ -277,6 +304,20 @@ class AttendanceDay(models.Model):
 
     def __str__(self):
         return f"{self.group} {self.date}"
+
+
+class DayOff(models.Model):
+    """A lesson day with no lesson (a holiday or a cancelled class). No group = all the teacher's groups."""
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="days_off")
+    group = models.ForeignKey(ClassGroup, on_delete=models.CASCADE, null=True, blank=True, related_name="days_off")
+    date = models.DateField()
+
+    class Meta:
+        ordering = ["date"]
+        unique_together = [("teacher", "group", "date")]
+
+    def __str__(self):
+        return f"{self.date} off ({self.group or 'all groups'})"
 
 
 class Attendance(models.Model):

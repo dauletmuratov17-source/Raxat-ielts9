@@ -456,3 +456,24 @@ td.debt.over{color:var(--blue)}
 .reg-add label{margin:0}.reg-add input{width:auto}
 table.xl tr.mrow th{border-bottom:0;padding-top:8px;font-size:13px}table.xl tr.mrow b{margin:0 10px}table.xl tr.mrow a{color:var(--mute)}
 .month-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.month-tabs a{padding:5px 12px;border-radius:10px;border:1px solid var(--glass-line,var(--line));color:var(--ink);text-decoration:none;font-size:13px}.month-tabs a.on{background:var(--lime);color:#0b0d08;border-color:var(--lime)}.month-tabs a.on small{color:#7a1a12}
+
+/* lesson days: register bar, day chips, weekday picker */
+.lesson-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:4px 0 10px;padding:10px 14px;border:1px solid var(--glass-line);border-radius:12px;background:var(--glass)}
+.lesson-bar a{color:var(--lime)}
+.allp.big{display:inline-flex;margin-left:auto;padding:10px 16px;border-radius:10px;background:var(--lime);color:#0b0d08;font-weight:600;min-height:44px;box-sizing:border-box}
+.allp.big:hover{background:#d7ff5a}
+.reg-tools{margin-top:16px}.reg-tools details{margin:10px 0}.reg-tools summary{cursor:pointer;color:var(--mute)}
+.reg-tools select{width:auto}
+.reg-tools form.inline{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0}
+.day-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.chip{display:inline-flex;gap:4px;align-items:baseline;padding:8px 11px;border-radius:10px;border:1px solid var(--glass-line);text-decoration:none;color:var(--ink);font-size:14px;min-height:40px;box-sizing:border-box}
+.chip.done{border-color:rgba(200,245,60,.35)}
+.chip.later{color:var(--mute)}
+.chip.on{background:var(--lime);color:#0b0d08;border-color:var(--lime)}
+.wd-pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.wd-pick label{margin:0;cursor:pointer}
+.wd-pick input{position:absolute;opacity:0;width:1px;height:1px}
+.wd-pick span{display:inline-block;padding:8px 12px;border-radius:10px;border:1px solid var(--glass-line)}
+.wd-pick input:checked+span{background:var(--lime);color:#0b0d08;border-color:var(--lime)}
+.wd-pick input:focus-visible+span{outline:2px solid var(--lime)}
+.chip,.chip b{font-family:inherit}

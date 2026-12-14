@@ -18,15 +18,19 @@
   <div class="stat"><b class="{% if t.owed %}down{% endif %}">{{ t.owed|som }}</b>debt (so'm)</div>
 </div>
 
-<p class="small mute">Tap a box to change it: <span class="am present">1</span> came → <span class="am absent">0</span> absent → <span class="am late">L</span> late → empty. It saves straight away. Type in Fee or Paid and it saves when you leave the box.
-{% if not weekdays %}Lesson days come from the group name (e.g. MULTI2460900 = Tue, Thu, Sat). This name has none, so add dates below.{% endif %}</p>
+<div class="lesson-bar">
+  <span>{% if weekdays %}Lessons on <b>{{ group.weekday_names }}</b>{% else %}<b>No lesson days set</b>{% endif %} · <a href="{% url 'teacher_group' group.pk %}#days">change</a></span>
+  {% if dates %}<span><b>{{ taught }}</b> taught · <b>{{ left }}</b> left in {{ month|date:"F" }}</span>{% endif %}
+  {% if now and now in dates and table %}<button type="button" class="allp big" data-d="{{ now|date:'Y-m-d' }}">✓ Everyone came on {{ now|date:"D d M" }}</button>{% endif %}
+</div>
+<p class="small mute">Tap a box to change it: <span class="am present">1</span> came → <span class="am absent">0</span> absent → <span class="am late">L</span> late → empty. It saves straight away. Fastest way: press “Everyone came”, then tap only the students who were absent. Type in Fee or Paid and it saves when you leave the box.</p>
 
 {% if table %}
 <div class="scroll reg-wrap"><table class="xl" id="xl" data-g="{{ group.pk }}" data-m="{{ month|date:'Y-m' }}">
   <thead><tr class="mrow"><th class="sticky"></th><th class="sticky nm"></th><th></th><th class="c" colspan="{{ dates|length }}"><a href="?g={{ group.pk }}&m={{ prev|date:'Y-m' }}">← {{ prev|date:"F" }}</a> <b>{{ month|date:"F Y" }}</b> <a href="?g={{ group.pk }}&m={{ next|date:'Y-m' }}">{{ next|date:"F" }} →</a></th><th colspan="3"></th></tr>
   <tr>
     <th class="sticky">№</th><th class="sticky nm">Name</th><th class="num">Fee</th>
-    {% for d in dates %}<th class="c d{% if d == today %} today{% endif %}"><button type="button" class="allp" data-d="{{ d|date:'Y-m-d' }}" title="Mark everyone not marked yet as came">{{ d|date:"d" }}<small>{{ d|date:"D" }}</small></button></th>{% endfor %}
+    {% for d in dates %}<th class="c d{% if d == now %} today{% endif %}"{% if d == now %} id="now"{% endif %}><button type="button" class="allp" data-d="{{ d|date:'Y-m-d' }}" title="Mark everyone not marked yet as came">{{ d|date:"d" }}<small>{{ d|date:"D" }}</small></button></th>{% endfor %}
     <th class="num sep">Came</th><th class="num">Paid</th><th class="num">Debt</th>
   </tr></thead>
   <tbody>{% for r in table %}
@@ -34,7 +38,7 @@
       <td class="sticky mute">{{ r.n }}</td>
       <td class="sticky nm"><a href="{% url 'teacher_student' r.student.pk %}">{{ r.student.display_name }}</a></td>
       <td class="num"><input class="money" data-what="due" value="{{ r.p.amount_due }}" inputmode="numeric" aria-label="Fee for {{ r.student.display_name }}"></td>
-      {% for c in r.cells %}<td class="c{% if c.d == today %} today{% endif %}"><button type="button" class="mk {{ c.v }}" data-d="{{ c.d|date:'Y-m-d' }}" data-v="{{ c.v }}" aria-label="{{ r.student.display_name }} {{ c.d|date:'d M' }}">{% if c.v == 'present' %}1{% elif c.v == 'absent' %}0{% elif c.v == 'late' %}L{% endif %}</button></td>{% endfor %}
+      {% for c in r.cells %}<td class="c{% if c.d == now %} today{% endif %}"><button type="button" class="mk {{ c.v }}" data-d="{{ c.d|date:'Y-m-d' }}" data-v="{{ c.v }}" aria-label="{{ r.student.display_name }} {{ c.d|date:'d M' }}">{% if c.v == 'present' %}1{% elif c.v == 'absent' %}0{% elif c.v == 'late' %}L{% endif %}</button></td>{% endfor %}
       <td class="num sep came">{{ r.came }}</td>
       <td class="num"><input class="money" data-what="paid" value="{{ r.p.amount_paid }}" inputmode="numeric" aria-label="Paid by {{ r.student.display_name }}"></td>
       <td class="num debt {% if r.p.owed %}down{% elif r.p.over %}over{% endif %}">{% if r.p.over %}+{{ r.p.over|som }}{% else %}{{ r.p.owed|som }}{% endif %}</td>
@@ -43,16 +47,26 @@
 </table></div>
 {% else %}<div class="empty">No students in {{ group.name }} yet.</div>{% endif %}
 
-<form method="post" class="form reg-add">{% csrf_token %}
-  <label for="ad">Add a lesson date</label><input type="date" id="ad" name="add_date" value="{{ today|date:'Y-m-d' }}"><button class="ghost">Add</button>
-  <a class="small" href="{% url 'group_fees' group.pk %}?m={{ month|date:'Y-m' }}">Notes and payment dates →</a>
-  <a class="small" href="{% url 'import_excel' %}">Import from Excel →</a>
-</form>
-<p class="small mute">Tap a date at the top to mark everyone who isn't marked yet as came.</p>
+<div class="reg-tools">
+  <form method="post" class="form reg-add">{% csrf_token %}
+    <label for="od">No lesson on</label><input type="date" id="od" name="off_date" value="{{ today|date:'Y-m-d' }}">
+    <select name="scope" aria-label="For which groups"><option value="group">{{ group.name }} only</option><option value="all">all my groups (holiday)</option></select>
+    <button class="ghost">Take off the calendar</button>
+  </form>
+  {% if offs %}<p class="small">Days off in {{ month|date:"F" }}:
+    {% for o in offs %}<form method="post" class="inline">{% csrf_token %}<span class="tag">{{ o.date|date:"D d M" }}{% if not o.group %} · all groups{% endif %}</span><button class="ghost small" name="restore" value="{{ o.pk }}" title="Make it a lesson day again">undo</button></form>{% endfor %}</p>{% endif %}
+  <details><summary class="small">Extra or make-up lesson on another day</summary>
+    <form method="post" class="form reg-add">{% csrf_token %}
+      <label for="ad">Date</label><input type="date" id="ad" name="add_date" value="{{ today|date:'Y-m-d' }}"><button class="ghost">Add</button>
+    </form>
+  </details>
+  <p class="small"><a href="{% url 'group_fees' group.pk %}?m={{ month|date:'Y-m' }}">Notes and payment dates →</a> · <a href="{% url 'import_excel' %}">Import from Excel →</a></p>
+</div>
 
 <script>
 (function(){
   const t=document.getElementById('xl'); if(!t) return;
+  const nw=document.getElementById('now'); if(nw){const w=t.closest('.reg-wrap');w.scrollLeft=Math.max(0,nw.offsetLeft-w.clientWidth/2)}
   const tok=document.querySelector('input[name=csrfmiddlewaretoken]').value;
   const order=['','present','absent','late'], txt={'':'','present':'1','absent':'0','late':'L'};
   const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
@@ -62,7 +76,8 @@
   function setMark(b,v){const old=b.dataset.v;b.dataset.v=v;b.className='mk '+v;b.textContent=txt[v];const tr=b.closest('tr');recount(tr);
     return send({what:'mark',s:tr.dataset.s,d:b.dataset.d,v:v}).catch(()=>{b.dataset.v=old;b.className='mk '+old;b.textContent=txt[old];recount(tr);b.classList.add('err')})}
   t.addEventListener('click',e=>{const b=e.target.closest('.mk');if(b){setMark(b,order[(order.indexOf(b.dataset.v)+1)%order.length]);return}
-    const h=e.target.closest('.allp');if(h){t.querySelectorAll('.mk[data-d="'+h.dataset.d+'"]').forEach(b=>{if(!b.dataset.v)setMark(b,'present')})}});
+    });
+  document.addEventListener('click',e=>{const h=e.target.closest('.allp');if(h){t.querySelectorAll('.mk[data-d="'+h.dataset.d+'"]').forEach(b=>{if(!b.dataset.v)setMark(b,'present')})}});
   t.querySelectorAll('input.money').forEach(i=>{i.dataset.was=i.value;i.addEventListener('change',()=>{const tr=i.closest('tr');i.value=i.value.replace(/\D/g,'')||'0';
     send({what:i.dataset.what,s:tr.dataset.s,v:i.value}).then(j=>{i.dataset.was=i.value;i.classList.add('ok');setTimeout(()=>i.classList.remove('ok'),900);
       const d=tr.querySelector('.debt');d.textContent=j.over?'+'+fmt(j.over):fmt(j.owed);d.className='num debt '+(j.owed?'down':(j.over?'over':''))})

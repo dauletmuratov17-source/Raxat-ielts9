@@ -2,7 +2,7 @@
 {% block title %}{{ group.name }}{% endblock %}
 {% block content %}
 <p class="small"><a href="{% url 'teacher_dashboard' %}">← Overview</a></p>
-<h2>{{ group.name }} <span class="tag">{{ group.get_course_display }}</span></h2>
+<h2>{{ group.name }} <span class="tag">{{ group.get_course_display }}</span>{% if group.weekdays %} <span class="tag">{{ group.weekday_names }}</span>{% endif %}</h2>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="{% url 'group_attendance' group.pk %}">Take attendance</a><a class="btn ghost" href="{% url 'group_fees' group.pk %}">Fees{% if group.monthly_fee %} · {{ group.monthly_fee|som }} so'm{% endif %}</a></p>
 <div class="card">
   <h3 style="margin-top:0">Add a student</h3>
@@ -91,9 +91,11 @@
   </aside>
 </div>
 
-<details style="margin-top:30px"><summary>Rename group, change its type or monthly fee</summary>
+<details id="settings" style="margin-top:30px"><summary>Group name, lesson days, type and monthly fee</summary>
   <form method="post" class="form" style="display:flex;gap:10px;align-items:end;max-width:680px;flex-wrap:wrap">{% csrf_token %}
-    <div style="flex:1">{{ rename_form.name }}</div><div style="flex:1">{{ rename_form.course }}</div><div style="flex:1"><label for="id_monthly_fee" class="small mute">Monthly fee (so'm)</label>{{ rename_form.monthly_fee }}</div><button name="rename" value="1">Save</button>
+    <div style="flex:1">{{ rename_form.name }}</div><div style="flex:1">{{ rename_form.course }}</div><div style="flex:1"><label for="id_monthly_fee" class="small mute">Monthly fee (so'm)</label>{{ rename_form.monthly_fee }}</div>
+    <div id="days" style="flex-basis:100%"><span class="small mute">Lesson days (only these show on the attendance calendar)</span><div class="wd-pick">{% for c in rename_form.days %}<label>{{ c.tag }}<span>{{ c.choice_label }}</span></label>{% endfor %}</div></div>
+    <button name="rename" value="1">Save</button>
   </form>
 </details>
 <details style="margin-top:14px"><summary>Delete group</summary>
@@ -102,4 +104,5 @@
     <button name="delete_group" value="1" style="background:#b42318">Delete this group</button>
   </form>
 </details>
+<script>if(location.hash==="#days"){const d=document.getElementById("settings");if(d){d.open=true;setTimeout(()=>document.getElementById("days").scrollIntoView({block:"center"}),50)}}</script>
 {% endblock %}
