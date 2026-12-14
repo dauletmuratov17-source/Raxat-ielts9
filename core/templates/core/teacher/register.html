@@ -71,7 +71,8 @@
   const order=['','present','absent','late'], txt={'':'','present':'1','absent':'0','late':'L'};
   const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
   function send(data){const fd=new FormData();fd.append('csrfmiddlewaretoken',tok);fd.append('g',t.dataset.g);fd.append('m',t.dataset.m);
-    for(const k in data)fd.append(k,data[k]);return fetch('{% url "register_save" %}',{method:'POST',body:fd,credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r))}
+    for(const k in data)fd.append(k,data[k]);q=q.then(()=>fetch('{% url "register_save" %}',{method:'POST',body:fd,credentials:'same-origin'})).then(r=>r.ok?r.json():Promise.reject(r));const out=q;q=q.catch(()=>{});return out}
+  let q=Promise.resolve();
   function recount(tr){let n=0;tr.querySelectorAll('.mk').forEach(b=>{if(b.dataset.v==='present'||b.dataset.v==='late')n++});tr.querySelector('.came').textContent=n}
   function setMark(b,v){const old=b.dataset.v;b.dataset.v=v;b.className='mk '+v;b.textContent=txt[v];const tr=b.closest('tr');recount(tr);
     return send({what:'mark',s:tr.dataset.s,d:b.dataset.d,v:v}).catch(()=>{b.dataset.v=old;b.className='mk '+old;b.textContent=txt[old];recount(tr);b.classList.add('err')})}

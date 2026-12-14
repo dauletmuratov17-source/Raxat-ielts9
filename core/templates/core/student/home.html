@@ -5,6 +5,19 @@
 {% block content %}
 <h2>Hello, {{ user.first_name|default:user.username }}</h2>
 
+{% if hero %}{% with t=hero.task %}
+<a class="hero-task" href="{% url 'task_detail' t.pk %}#essay">
+  <span class="hero-k">Up next</span>
+  <span class="hero-t"><span class="tag">{{ t.short_label }}</span> {{ t.title }}</span>
+  {% if t.lesson_title %}<span class="small mute">Lesson {{ t.lesson }} · {{ t.lesson_title }}</span>{% endif %}
+  <span class="hero-meta">
+    {% if hero.left is not None %}<span class="{% if hero.left < 0 %}down{% elif hero.left <= 1 %}warn{% endif %}">{% if hero.late %}{{ hero.late }} day{{ hero.late|pluralize }} late{% elif hero.left == 0 %}Due today{% elif hero.left == 1 %}Due tomorrow{% else %}Due in {{ hero.left }} days · {{ t.due_date|date:"D j M" }}{% endif %}</span>{% else %}<span>No due date</span>{% endif %}
+    <span>{{ t.min_words }}+ words</span><span>about {{ t.minutes }} min</span>
+  </span>
+  <span class="hero-go">{% if hero.draft %}Continue your draft ({{ hero.draft_words }} words) →{% else %}Start writing →{% endif %}</span>
+</a>
+{% endwith %}{% endif %}
+
 <div class="stats">
   <div class="stat"><b>{{ done }}/{{ task_rows|length }}</b>homework done</div>
   <div class="stat"><b>{{ latest_display }}</b>latest result</div>
@@ -25,7 +38,7 @@
 
 <div class="split">
 <section>
-  <h2>Up next</h2>
+  <h2>{% if hero %}After that{% else %}Up next{% endif %}</h2>
   {% if todo %}
   <div class="next-list">
     {% for r in todo %}
@@ -38,6 +51,8 @@
     {% endfor %}
   </div>
   <p class="small"><a href="{% url 'student_homework' %}">{% if todo_count > todo|length %}See all {{ todo_count }} unfinished tasks{% else %}All my homework{% endif %} →</a></p>
+  {% elif hero %}
+    <p class="small mute">Nothing else after this one. <a href="{% url 'student_homework' %}">All my homework →</a></p>
   {% elif task_rows %}
     <div class="empty">All your homework is done. Well done! <a href="{% url 'student_progress' %}">See how you've improved →</a></div>
   {% else %}

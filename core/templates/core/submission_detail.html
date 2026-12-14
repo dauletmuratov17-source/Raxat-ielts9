@@ -27,6 +27,12 @@
 <p class="small mute">{% if sub.cefr %}General English level: <b>{{ sub.cefr }}</b>{% endif %}{% if sub.article_use is not None %} · Article use: <b>{{ sub.article_use }}/10</b>{% endif %}{% if sub.is_overridden %} · Checked by your teacher{% endif %}</p>
 {% endif %}
 
+{% if sub.overall is not None and not user.is_teacher and is_latest %}
+<div class="rewrite-cta">
+  <div><b>Rewrite it and get marked again</b><br><span class="small mute">Fix the {% if n_fixes %}{{ n_fixes }} mistake{{ n_fixes|pluralize }}{% else %}points{% endif %} below in your own text. Your new band shows next to this one.</span></div>
+  <a class="btn" href="{% url 'task_detail' sub.task.pk %}?rewrite=1#fixpanel">Rewrite now →</a>
+</div>
+{% endif %}
 {% if progress_line %}<p class="progline">📈 {{ progress_line }}</p>{% endif %}
 {% if fb.strengths %}
 <div class="good-box">

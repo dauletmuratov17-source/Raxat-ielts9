@@ -18,30 +18,53 @@
     {% if group.weekdays %}Lessons on {{ group.weekday_names }}.{% endif %}</p>
 
   {% if form_rows %}
-  <form method="post" class="form">{% csrf_token %}
-    <input type="hidden" name="date" value="{{ day_date|date:'Y-m-d' }}">
+  <div class="tally" id="tally" data-g="{{ group.pk }}" data-d="{{ day_date|date:'Y-m-d' }}" data-m="{{ day_date|date:'Y-m' }}">
+    <div class="tally-top">
+      <button type="button" class="big-all" id="allcame">✓ Everyone came</button>
+      <span class="tally-count"><b id="nc">0</b> came · <b id="na">0</b> absent · <b id="nl">0</b> late · <b id="nn">0</b> not marked</span>
+    </div>
+    <p class="small mute">Each tap saves straight away. Press “Everyone came”, then tap Absent for whoever is missing.</p>
     <div class="att-list">
       {% for r in form_rows %}
-      <div class="att-row">
+      <div class="att-row" data-s="{{ r.student.pk }}" data-v="{{ r.status }}">
         <b>{{ r.student.display_name }}</b>
-        <div class="att-pick" role="radiogroup" aria-label="{{ r.student.display_name }}">
-          <label class="p"><input type="radio" name="s{{ r.student.pk }}" value="present"{% if r.status == 'present' %} checked{% endif %}><span>Present</span></label>
-          <label class="l"><input type="radio" name="s{{ r.student.pk }}" value="late"{% if r.status == 'late' %} checked{% endif %}><span>Late</span></label>
-          <label class="a"><input type="radio" name="s{{ r.student.pk }}" value="absent"{% if r.status == 'absent' %} checked{% endif %}><span>Absent</span></label>
+        <div class="att-pick" role="group" aria-label="{{ r.student.display_name }}">
+          <button type="button" class="p{% if r.status == 'present' %} on{% endif %}" data-v="present">Came</button>
+          <button type="button" class="l{% if r.status == 'late' %} on{% endif %}" data-v="late">Late</button>
+          <button type="button" class="a{% if r.status == 'absent' %} on{% endif %}" data-v="absent">Absent</button>
         </div>
       </div>
       {% endfor %}
     </div>
-    <div class="rec-save">
-      <input name="note" value="{{ day.note|default:'' }}" placeholder="Note (optional), e.g. Lesson 4" maxlength="120">
-      <button>Save attendance</button>
-    </div>
+  </div>
+  <form method="post" class="form rec-save">{% csrf_token %}
+    <input type="hidden" name="date" value="{{ day_date|date:'Y-m-d' }}"><input type="hidden" name="note_only" value="1">
+    <input name="note" value="{{ day.note|default:'' }}" placeholder="Note (optional), e.g. Lesson 4" maxlength="120">
+    <button class="ghost">Save note</button>
   </form>
   {% if day %}
   <form method="post" class="inline" style="margin-top:8px" onsubmit="return confirm('Delete the attendance for {{ day_date|date:"d M" }}?')">{% csrf_token %}
     <input type="hidden" name="date" value="{{ day_date|date:'Y-m-d' }}"><button class="ghost small" name="delete_day" value="1">Delete this day</button>
   </form>
   {% endif %}
+  <script>
+  (function(){
+    const t=document.getElementById('tally'); if(!t) return;
+    const tok=document.querySelector('input[name=csrfmiddlewaretoken]').value;
+    function count(){const c={present:0,absent:0,late:0,'':0};t.querySelectorAll('.att-row').forEach(r=>c[r.dataset.v||'']++);
+      nc.textContent=c.present;na.textContent=c.absent;nl.textContent=c.late;nn.textContent=c[''];}
+    function paint(r){r.querySelectorAll('.att-pick button').forEach(b=>b.classList.toggle('on',b.dataset.v===r.dataset.v))}
+    function set(r,v){const old=r.dataset.v;if(old===v)return;r.dataset.v=v;paint(r);count();
+      const fd=new FormData();fd.append('csrfmiddlewaretoken',tok);fd.append('g',t.dataset.g);fd.append('m',t.dataset.m);
+      fd.append('what','mark');fd.append('s',r.dataset.s);fd.append('d',t.dataset.d);fd.append('v',v);
+      q=q.then(()=>fetch('{% url "register_save" %}',{method:'POST',body:fd,credentials:'same-origin'})).then(x=>{if(!x.ok)throw 0;r.classList.remove('err')})
+        .catch(()=>{r.dataset.v=old;paint(r);count();r.classList.add('err')})}
+    let q=Promise.resolve();
+    t.addEventListener('click',e=>{const b=e.target.closest('.att-pick button');if(b){set(b.closest('.att-row'),b.dataset.v)}});
+    document.getElementById('allcame').addEventListener('click',()=>t.querySelectorAll('.att-row').forEach(r=>{if(!r.dataset.v)set(r,'present')}));
+    count();
+  })();
+  </script>
   {% else %}<div class="empty">No students in this group yet.</div>{% endif %}
 </div>
 

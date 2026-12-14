@@ -79,6 +79,9 @@ def group_attendance(request, pk):
         day, _ = AttendanceDay.objects.get_or_create(group=group, date=day_date)
         day.note = request.POST.get("note", "")[:120]
         day.save()
+        if "note_only" in request.POST:
+            messages.success(request, "Note saved.")
+            return redirect(reverse("group_attendance", args=[group.pk]) + f"?date={day_date.isoformat()}")
         for s in students:
             status = request.POST.get(f"s{s.pk}", Attendance.PRESENT)
             if status not in STATUSES:
@@ -90,7 +93,7 @@ def group_attendance(request, pk):
 
     day = AttendanceDay.objects.filter(group=group, date=day_date).first()
     current = {m.student_id: m.status for m in day.marks.all()} if day else {}
-    form_rows = [{"student": s, "status": current.get(s.pk, Attendance.PRESENT)} for s in students]
+    form_rows = [{"student": s, "status": current.get(s.pk, "")} for s in students]
 
     taken = set(group.attendance_days.filter(marks__isnull=False).values_list("date", flat=True))
     days = list(group.attendance_days.prefetch_related("marks")[:12])[::-1]  # oldest first, newest on the right

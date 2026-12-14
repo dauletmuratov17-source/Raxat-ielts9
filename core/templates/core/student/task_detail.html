@@ -18,6 +18,17 @@
   {% if not user.is_teacher %}
   <h3 style="margin-top:28px">{% if has_first %}Send a rewrite{% else %}Your answer{% endif %}</h3>
   {% if has_first %}<p class="mute small">You already sent your first draft. If you send a corrected version, it is marked again as a rewrite so you can see how much your band changed.</p>{% endif %}
+  {% if rewriting and fix_now %}
+  <div class="fixpanel" id="fixpanel">
+    <h3>Fix these while you rewrite <span class="small mute">from your feedback{% if last_marked %} ({{ last_marked.overall_display }}){% endif %}</span></h3>
+    <p class="small mute">Find each one in your text below and change it. Tick it when it's done.</p>
+    <ol>{% for f in fix_now %}<li><label><input type="checkbox" data-k="fx-{{ task.pk }}-{{ forloop.counter }}"> <s>{{ f.original }}</s> → <ins>{{ f.correction }}</ins>{% if f.reason %} <span class="small mute">{{ f.reason }}</span>{% endif %}</label></li>{% endfor %}</ol>
+    <p class="small"><span id="fxn">0</span> of {{ fix_now|length }} fixed{% if last_marked %} · <a href="{% url 'submission_detail' last_marked.pk %}">full feedback</a>{% endif %}</p>
+  </div>
+  <script>(function(){const p=document.getElementById('fixpanel');if(!p)return;const bs=p.querySelectorAll('input[type=checkbox]'),n=document.getElementById('fxn');
+    const up=()=>{n.textContent=[...bs].filter(b=>b.checked).length};
+    bs.forEach(b=>{try{b.checked=localStorage.getItem(b.dataset.k)==='1'}catch(e){}b.addEventListener('change',()=>{try{localStorage.setItem(b.dataset.k,b.checked?'1':'0')}catch(e){}up();b.closest('li').classList.toggle('done',b.checked)});b.closest('li').classList.toggle('done',b.checked)});up()})();</script>
+  {% endif %}
   <div class="writebar{% if siblings|length > 1 %} below-nav{% endif %}" id="writebar">
     <span class="wc" id="wc" data-min="{{ task.min_words }}">0 words</span><span class="mute small">/ {{ task.min_words }}+</span>
     <span class="timer" id="timer" data-min="{{ task.minutes }}" data-key="timer-{{ task.pk }}-{{ user.pk }}"><span id="tleft">{{ task.minutes }}:00</span>

@@ -99,6 +99,14 @@ class ClassGroup(models.Model):
         return sorted({int(c) for c in (self.lesson_days or days_from_name(self.name)) if c in "1234567"})
 
     @property
+    def lesson_time(self):
+        """Start time from the end of the name: IELTS1350900 -> 09:00."""
+        m = re.search(r"(\d{2})(\d{2})$", re.sub(r"[^A-Za-z0-9]", "", self.name or ""))
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60 and len(re.sub(r"[^0-9]", "", self.name)) >= 7:
+            return f"{m.group(1)}:{m.group(2)}"
+        return ""
+
+    @property
     def weekday_names(self):
         names = dict(WEEKDAYS)
         return ", ".join(names[str(d)] for d in self.weekdays)

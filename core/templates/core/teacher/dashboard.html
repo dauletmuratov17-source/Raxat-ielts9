@@ -4,6 +4,29 @@
 {% block title %}Overview{% endblock %}
 {% block content %}
 {% include "core/teacher/_waiting.html" %}
+<section class="today-card">
+  <div class="today-head"><h2>Today <span class="mute">· {{ day.today|date:"l j F" }}</span></h2></div>
+  <div class="today-grid">
+    <div class="today-lessons">
+      {% if day.lessons %}
+        {% for l in day.lessons %}
+        <a class="lesson-row{% if l.taken %} done{% endif %}" href="{% url 'group_attendance' l.g.pk %}">
+          <span class="lt">{{ l.g.lesson_time|default:"–" }}</span>
+          <span class="ln"><b>{{ l.g.name }}</b><span class="small mute">{{ l.n }} student{{ l.n|pluralize }}</span></span>
+          {% if l.taken %}<span class="ls ok">✓ {{ l.came }} came{% if l.absent %} · {{ l.absent }} absent{% endif %}</span>
+          {% else %}<span class="ls btn">Take attendance</span>{% endif %}
+        </a>
+        {% endfor %}
+      {% else %}
+        <div class="empty" style="text-align:left">No lessons today.{% if day.next %} Next: <b>{{ day.next.d|date:"l j M" }}</b> · {% for g in day.next.groups %}{{ g.name }}{% if g.lesson_time %} {{ g.lesson_time }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</div>
+      {% endif %}
+    </div>
+    <div class="today-side">
+      <a class="tile{% if day.waiting %} hot{% endif %}" href="{% url 'submission_list' %}?status=failed"><b>{{ day.waiting }}</b><span>essay{{ day.waiting|pluralize }} waiting for marking</span></a>
+      <a class="tile{% if day.owed %} warn{% endif %}" href="{% url 'fees_overview' %}"><b>{{ day.owed|som }}</b><span>so'm owed this month · {{ day.owers }} student{{ day.owers|pluralize }}</span></a>
+    </div>
+  </div>
+</section>
 <div class="stats">
   <div class="stat"><b>{{ n_students }}</b>students</div>
   <div class="stat"><b>{{ n_subs }}</b>pieces submitted</div>

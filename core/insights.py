@@ -119,6 +119,21 @@ def fix_first(sub, n=3):
     return out[:n]
 
 
+def rewrite_list(sub, n=8):
+    """The corrections to make while rewriting: each error once, grammar first, then words."""
+    fb = sub.feedback or {}
+    out, seen = [], set()
+    for e in (fb.get("grammar") or []) + (fb.get("vocab") or []):
+        o, c = (e.get("original") or "").strip(), (e.get("correction") or "").strip()
+        if not o or not c or o.lower() == c.lower() or o.lower() in seen:
+            continue
+        seen.add(o.lower())
+        out.append({"original": o, "correction": c, "reason": e.get("reason", ""), "type": e.get("type", "")})
+        if len(out) >= n:
+            break
+    return out
+
+
 def word_diff(old, new):
     """HTML of the new text with removed words struck through and added words highlighted."""
     a, b = old.split(), new.split()

@@ -538,8 +538,10 @@ class ImprovementTests(TestCase):
         self.assertContains(r, "Fix these 3 things first")
         self.assertContains(r, "Plurals and countability")
         self.assertContains(r, "Rewrite this answer")
+        self.assertContains(r, "Rewrite now")
         r = self.client.get(reverse("task_detail", args=[self.task.pk]) + "?rewrite=1")
         self.assertContains(r, "Cities are big and many people live in them.")
+        self.assertContains(r, "Fix these while you rewrite")
         second = self.marked(is_rewrite=True, essay="Cities are large and millions of people live in them.",
                              grammatical_range_and_accuracy=6.5)
         r = self.client.get(second.get_absolute_url())
@@ -804,6 +806,17 @@ class RegisterTests(TestCase):
         other = User.objects.create_user("x", password="pass12345!")
         r = self.client.post(save, {"g": self.group.pk, "s": other.pk, "what": "mark", "d": "2026-11-10", "v": "present"})
         self.assertEqual(r.status_code, 404)
+
+    def test_today_card_and_tap_tally(self):
+        from unittest import mock
+        with mock.patch("django.utils.timezone.localdate", return_value=dt.date(2026, 12, 15)):  # a Tuesday
+            r = self.client.get(reverse("teacher_dashboard"))
+            self.assertContains(r, "MULTI2460900")
+            self.assertContains(r, "09:00")
+            self.assertContains(r, "Take attendance")
+            r = self.client.get(reverse("group_attendance", args=[self.group.pk]))
+            self.assertContains(r, "Everyone came")
+            self.assertContains(r, 'data-d="2026-12-15"')
 
     def test_lesson_days_days_off_and_group_setting(self):
         from .models import AttendanceDay, Attendance, DayOff, days_from_name

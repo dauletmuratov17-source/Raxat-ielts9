@@ -207,7 +207,10 @@ def submission_detail(request, pk):
     if sub.is_rewrite:
         before = (Submission.objects.filter(task=sub.task, student=sub.student, submitted_at__lt=sub.submitted_at)
                   .order_by("-submitted_at").first())
+    is_latest = not others.filter(submitted_at__gt=sub.submitted_at).exists()
     return render(request, "core/submission_detail.html", {
+        "is_latest": is_latest,
+        "n_fixes": len(insights.rewrite_list(sub)) if sub.overall is not None else 0,
         "fix": insights.fix_first(sub) if sub.overall is not None else [],
         "progress_line": insights.progress_line(sub),
         "before": before, "cmp": insights.compare(before, sub) if before else None,
@@ -307,10 +310,19 @@ def student_dashboard(request):
     todo = [r for r in d["task_rows"] if not r["first"]]
     todo.sort(key=lambda r: (r["task"].due_date is None, r["task"].due_date or 0, r["task"].lesson or 0, r["task"].number))
     last_marked = next((s for s in sorted(d["marked"], key=lambda s: s.submitted_at, reverse=True)), None)
+    hero = None
+    if todo:
+        t = todo[0]["task"]
+        dr = Draft.objects.filter(task=t, student=user).first()
+        left = (t.due_date - timezone.localdate()).days if t.due_date else None
+        hero = {"task": t, "draft": dr if dr and dr.text.strip() else None,
+                "draft_words": count_words(dr.text) if dr else 0, "left": left,
+                "late": -left if left is not None and left < 0 else 0}
     return render(request, "core/student/home.html", {
+        "hero": hero,
         **{k: d[k] for k in ("latest_display", "change_display", "done", "groups", "task_rows")},
         "join_form": join_form,
-        "todo": todo[:3],
+        "todo": todo[1:4],
         "todo_count": len(todo),
         "last_marked": last_marked,
         "fix": insights.fix_first(last_marked) if last_marked else [],
@@ -417,7 +429,11 @@ def task_detail(request, pk):
         siblings = list(pool.filter(lesson=task.lesson).distinct().order_by("number"))
         if not user.is_teacher:
             done_ids = set(user.submissions.filter(task__in=siblings).values_list("task_id", flat=True))
+    last_marked = next((x for x in reversed(list(mine)) if x.overall is not None), None) if mine else None
     return render(request, "core/student/task_detail.html", {
+        "rewriting": bool(request.GET.get("rewrite")) or (has_first and last_marked is not None),
+        "last_marked": last_marked,
+        "fix_now": insights.rewrite_list(last_marked) if last_marked else [],
         "siblings": siblings, "done_ids": done_ids, "draft": draft if draft and draft.text.strip() else None,
         "task": task, "form": form, "mine": mine, "has_first": has_first,
         "targets": [l.strip() for l in task.target_language.splitlines() if l.strip()],
@@ -447,6 +463,7 @@ def teacher_dashboard(request):
             latest[s.student_id] = s.overall
     art = [s.article_use for s in subs if s.article_use is not None]
     return render(request, "core/teacher/dashboard.html", {
+        "day": today_panel(user, list(groups)),
         "group_form": group_form,
         "groups": groups,
         "n_students": students.count(),
@@ -478,6 +495,44 @@ self.addEventListener('fetch', e => {
 
 def service_worker(request):
     return HttpResponse(SERVICE_WORKER, content_type="application/javascript")
+
+
+def today_panel(user, groups):
+    """The 'Today' card on the teacher's overview: today's lessons, essays to mark, money owed this month."""
+    import datetime as _dt
+    from . import records
+    from .models import Attendance, AttendanceDay
+    today = timezone.localdate()
+    month = today.replace(day=1)
+
+    def on(g, d):
+        return d in records.lesson_dates(g, d.replace(day=1))
+
+    lessons = []
+    for g in groups:
+        if not on(g, today):
+            continue
+        n = len(g.students.all())
+        day = AttendanceDay.objects.filter(group=g, date=today).first()
+        marks = list(day.marks.all()) if day else []
+        came = sum(1 for m in marks if m.status in (Attendance.PRESENT, Attendance.LATE))
+        lessons.append({"g": g, "n": n, "taken": bool(marks), "came": came, "absent": len(marks) - came})
+    lessons.sort(key=lambda x: x["g"].lesson_time or "99")
+    nxt = None
+    if not lessons:
+        for i in range(1, 15):
+            d = today + _dt.timedelta(days=i)
+            gs = [g for g in groups if on(g, d)]
+            if gs:
+                nxt = {"d": d, "groups": sorted(gs, key=lambda g: g.lesson_time or "99")}
+                break
+    owed, owers = 0, 0
+    for g in groups:
+        rows = records.month_rows(g, records._students(g), month)
+        owed += records.totals(rows)["owed"]
+        owers += sum(1 for r in rows if r["p"].owed)
+    return {"today": today, "lessons": lessons, "next": nxt, "owed": owed, "owers": owers,
+            "waiting": len(waiting_subs(user))}
 
 
 def waiting_subs(user):

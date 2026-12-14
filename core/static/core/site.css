@@ -477,3 +477,47 @@ table.xl tr.mrow th{border-bottom:0;padding-top:8px;font-size:13px}table.xl tr.m
 .wd-pick input:checked+span{background:var(--lime);color:#0b0d08;border-color:var(--lime)}
 .wd-pick input:focus-visible+span{outline:2px solid var(--lime)}
 .chip,.chip b{font-family:inherit}
+
+/* teacher: Today card */
+.today-card{margin:6px 0 26px;padding:18px 20px;border:1px solid var(--glass-line);border-radius:16px;background:var(--glass)}
+.today-head h2{margin:0 0 12px}.today-head .mute{font-size:.7em;font-weight:500}
+.today-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:16px}
+@media (max-width:760px){.today-grid{grid-template-columns:1fr}}
+.today-lessons{display:grid;gap:8px;align-content:start}
+.lesson-row{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;border:1px solid var(--glass-line);text-decoration:none;color:var(--ink);background:rgba(255,255,255,.02)}
+.lesson-row:hover{border-color:rgba(200,245,60,.4)}
+.lesson-row .lt{font:600 20px/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;min-width:56px}
+.lesson-row .ln{display:grid;flex:1}
+.lesson-row .ls.btn{padding:8px 14px;min-height:0}
+.lesson-row .ls.ok{color:var(--teal);font-weight:600;font-size:14px}
+.lesson-row.done{opacity:.8}
+.today-side{display:grid;gap:8px;align-content:start}
+.tile{display:grid;padding:12px 14px;border-radius:12px;border:1px solid var(--glass-line);text-decoration:none;color:var(--ink)}
+.tile b{font:600 26px/1.1 Newsreader,serif}.tile span{font-size:13px;color:var(--mute)}
+.tile.hot b{color:var(--lime)}.tile.warn b{color:var(--red)}
+
+/* teacher: tap-to-save attendance */
+.tally-top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:6px 0}
+.big-all{background:var(--lime);color:#0b0d08;border:0;border-radius:12px;padding:12px 18px;font-weight:600;font-size:16px;min-height:48px;cursor:pointer}
+.tally-count{font-size:14px;color:var(--mute)}.tally-count b{color:var(--ink)}
+.att-pick button{all:unset;cursor:pointer;display:inline-flex;align-items:center;min-height:42px;padding:4px 16px;border-radius:999px;border:1px solid var(--glass-line,var(--line));font-size:15px;transition:background .15s,color .15s}
+.att-pick button:focus-visible{outline:2px solid var(--lime)}
+.att-pick button.p.on{background:var(--teal);border-color:var(--teal);color:#0b0d08}
+.att-pick button.l.on{background:var(--ochre);border-color:var(--ochre);color:#0b0d08}
+.att-pick button.a.on{background:var(--red);border-color:var(--red);color:#0b0d08}
+.att-row.err b::after{content:" · not saved, tap again";color:var(--red);font-weight:400;font-size:13px}
+@media (max-width:600px){.att-row{padding:10px 0}.att-pick{width:100%}.att-pick button{flex:1;justify-content:center;min-height:48px}}
+
+/* student: next task hero, rewrite */
+.hero-task{display:grid;gap:6px;margin:8px 0 24px;padding:20px 22px;border-radius:18px;text-decoration:none;color:var(--ink);
+  background:linear-gradient(135deg,rgba(200,245,60,.14),rgba(200,245,60,.03));border:1px solid rgba(200,245,60,.35)}
+.hero-task:hover{border-color:var(--lime)}
+.hero-k{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}
+.hero-t{font:600 clamp(22px,3vw,30px)/1.15 Newsreader,serif}
+.hero-meta{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute)}.hero-meta .warn{color:var(--ochre)}
+.hero-go{justify-self:start;margin-top:6px;background:var(--lime);color:#0b0d08;font-weight:600;padding:11px 18px;border-radius:12px}
+.rewrite-cta{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin:14px 0;padding:14px 18px;border-radius:14px;border:1px solid rgba(200,245,60,.35);background:rgba(200,245,60,.06)}
+.fixpanel{margin:12px 0;padding:14px 18px;border-radius:14px;border:1px solid var(--glass-line);background:var(--glass)}
+.fixpanel h3{margin:0 0 4px}.fixpanel ol{margin:8px 0;padding-left:22px;display:grid;gap:6px}
+.fixpanel label{cursor:pointer;margin:0}.fixpanel li.done{opacity:.5}.fixpanel li.done s,.fixpanel li.done ins{text-decoration:line-through}
+.fixpanel ins{text-decoration:none;color:var(--teal);font-weight:600}
