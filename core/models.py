@@ -287,12 +287,30 @@ class Submission(models.Model):
         return None if o is None else round(o / self.max_total * 100)
 
     @property
+    def score75(self):
+        """Multi-level: the total on the exam's 0-75 scale."""
+        o = self.overall
+        if o is None or self.task.scheme_key != sch.MULTILEVEL:
+            return None
+        return int(o / self.max_total * 75 + 0.5)
+
+    @property
+    def ml_level(self):
+        """Multi-level: below 51 = B1, 51-64 = B2, 65-75 = C1."""
+        s = self.score75
+        if s is None:
+            return ""
+        return "C1" if s >= 65 else "B2" if s >= 51 else "B1"
+
+    @property
     def overall_display(self):
         o = self.overall
         if o is None:
             return "–"
         if self.is_ielts:
             return f"{o:.1f}"
+        if self.score75 is not None:
+            return f"{self.score75}/75 · {self.ml_level}"
         return f"{o:g}/{self.max_total:g}"
 
     @property

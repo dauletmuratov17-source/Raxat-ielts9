@@ -285,11 +285,18 @@ def _student_data(user):
     as_band = all(s.is_ielts for s in marked)
     fmt = (lambda v: f"{v:.1f}") if as_band else (lambda v: f"{v:.0f}%")
     change = firsts[-1] - firsts[0] if len(firsts) > 1 else None
+    latest_display = fmt(firsts[-1]) if firsts else "–"
+    change_display = ("+" if change > 0 else "") + fmt(change) if change is not None else "–"
+    ml = sorted((s for s in marked if not s.is_rewrite and s.score75 is not None), key=lambda s: s.submitted_at)
+    if ml and len(ml) == len([s for s in marked if not s.is_rewrite and s.overall is not None]):
+        latest_display = ml[-1].overall_display  # Multi-level: score out of 75 and its level
+        d75 = ml[-1].score75 - ml[0].score75 if len(ml) > 1 else None
+        change_display = (("+" if d75 > 0 else "") + f"{d75} of 75") if d75 is not None else "–"
     return {
         "subs": subs, "task_rows": task_rows, "marked": marked, "points": points,
         "fmt": fmt, "as_band": as_band,
-        "latest_display": fmt(firsts[-1]) if firsts else "–",
-        "change_display": ("+" if change > 0 else "") + fmt(change) if change is not None else "–",
+        "latest_display": latest_display,
+        "change_display": change_display,
         "done": sum(1 for r in task_rows if r["first"]),
         "groups": user.class_groups.all(),
     }

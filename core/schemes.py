@@ -64,7 +64,8 @@ TARGET LEVEL by part: Part 1.1 informal email = B1 (about 50 words); Part 1.2 fo
 (120-150 words); Part 2 online post = C1 (180-200 words). A 6 means the writing fully meets the
 target level for that part with rare slips; 5 = meets it with a few errors; 4 = nearly meets it;
 3 = one level below; 2 = two levels below; 1 = very limited; 0 = nothing relevant to assess.
-The total is the sum of the five (out of 30).""",
+The total is the sum of the five (out of 30). The site converts it to the exam's 0-75 scale
+(below 51 = B1, 51-64 = B2, 65-75 = C1).""",
     },
     GENERAL: {
         "name": "General English writing criteria",
