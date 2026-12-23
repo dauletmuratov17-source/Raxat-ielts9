@@ -147,6 +147,11 @@ class Task(models.Model):
         return f"{self.short_label} {self.title}"
 
     @property
+    def coming_soon(self):
+        """An empty slot: students see it, but there is nothing to answer yet."""
+        return not (self.question.strip() or self.image or self.article.strip())
+
+    @property
     def focus_info(self):
         return sch.FOCUS.get(self.focus, sch.FOCUS["full"])
 

@@ -4,10 +4,11 @@
     {% for r in rows %}
       <tr>
         <td><span class="tag">{{ r.task.short_label }}</span></td>
-        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a>{% if r.task.is_part %}<div class="small mute">{{ r.task.focus_info.label|cut:" (Task 1 reports)"|cut:" (Task 2 essays)" }}</div>{% endif %}</td>
+        <td><a href="{% url 'task_detail' r.task.pk %}">{{ r.task.title }}</a>{% if r.task.is_part and not r.task.coming_soon %}<div class="small mute">{{ r.task.focus_info.label|cut:" (Task 1 reports)"|cut:" (Task 2 essays)" }}</div>{% endif %}</td>
         <td class="small">{{ r.task.due_date|date:"d M"|default:"–" }}</td>
         <td class="small">
-          {% if not r.first %}<span class="tag wait">To do</span>
+          {% if r.task.coming_soon %}<span class="tag">Coming soon</span>
+          {% elif not r.first %}<span class="tag wait">To do</span>
           {% elif r.latest.status == 'pending' %}Being marked…
           {% elif r.latest.status == 'failed' %}With your teacher
           {% else %}Marked{% if r.count > 1 %} · rewrite sent{% endif %}{% endif %}

@@ -48,7 +48,7 @@
     {% for c in cards %}
       <a class="lrow" href="{% url 'teacher_lesson' current.pk c.lesson %}">
         <span class="ln">L{{ c.lesson }}</span>
-        <span class="lt"><b>{{ c.title|default:"Homework" }}</b><span class="small mute">{{ c.n }} task{{ c.n|pluralize }} · {{ c.kind }}{% if c.part %} · {{ c.part }}{% endif %}{% if c.due %} · due {{ c.due|date:"d M" }}{% endif %}{% if c.hidden %} · <span class="down">hidden</span>{% endif %}</span></span>
+        <span class="lt"><b>{{ c.title|default:"Homework" }}</b><span class="small mute">{{ c.n }} task{{ c.n|pluralize }} · {% if c.coming_soon %}coming soon{% else %}{{ c.kind }}{% endif %}{% if c.part and not c.coming_soon %} · {{ c.part }}{% endif %}{% if c.due %} · due {{ c.due|date:"d M" }}{% endif %}{% if c.hidden %} · <span class="down">hidden</span>{% endif %}</span></span>
         <span class="lp"><span class="small">{{ c.finished }}/{{ n_students }} finished</span><span class="prog"><i style="width:{{ c.pct }}%"></i></span></span>
         <span class="go">›</span>
       </a>

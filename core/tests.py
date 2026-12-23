@@ -862,3 +862,61 @@ class RegisterTests(TestCase):
         page = self.client.get(reverse("group_attendance", args=[self.group.pk]) + "?date=2026-12-02")
         self.assertContains(page, "?date=2026-12-07")
         self.assertNotContains(page, "?date=2026-12-08")
+
+
+@override_settings(ANTHROPIC_API_KEY="")
+class ComingSoonTests(TestCase):
+    """An empty slot is visible to students but can't be answered until the teacher fills it in."""
+
+    def setUp(self):
+        self.teacher = User.objects.create_user("t", password="pass12345!", role=User.TEACHER)
+        self.group = ClassGroup.objects.create(name="MULTI1", teacher=self.teacher, course="multilevel")
+        self.s = User.objects.create_user("s", password="pass12345!")
+        self.group.students.add(self.s)
+        self.slot = Task.objects.create(task_type=3, number=1, lesson=2, lesson_title="28 Dec: Listening",
+                                        title="Homework 2", question="")
+        self.slot.groups.add(self.group)
+        self.url = reverse("task_detail", args=[self.slot.pk])
+
+    def test_student_sees_slot_but_cannot_answer(self):
+        self.client.force_login(self.s)
+        r = self.client.get(self.url)
+        self.assertContains(r, "Coming soon")
+        self.assertNotContains(r, "Submit for marking")
+        self.assertNotContains(r, "informal email")
+        self.client.post(self.url, {"essay": "My early answer to nothing at all."})
+        self.assertEqual(Submission.objects.count(), 0)
+        self.assertEqual(self.client.post(reverse("save_draft", args=[self.slot.pk]), {"text": "x"}).status_code, 403)
+
+    def test_empty_slots_are_not_unfinished_work(self):
+        self.client.force_login(self.s)
+        r = self.client.get(reverse("student_dashboard"))
+        self.assertContains(r, "Your homework is coming soon")
+        self.assertNotContains(r, "Start writing")
+        r = self.client.get(reverse("student_homework"))
+        self.assertContains(r, "28 Dec: Listening")
+        self.assertContains(r, "Coming soon")
+        self.assertNotContains(r, "Not started")
+        self.assertContains(self.client.get(reverse("student_lesson", args=[2])), "Coming soon")
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("task_list") + f"?g={self.group.pk}")
+        self.assertContains(r, "coming soon")
+        self.assertNotContains(r, "Copy reminder")
+        self.assertNotContains(r, "informal email")
+        r = self.client.get(reverse("teacher_lesson", args=[self.group.pk, 2]))
+        self.assertNotContains(r, "Copy reminder")
+        self.assertNotContains(r, "has sent all of this lesson")
+
+    def test_teacher_can_save_empty_and_filling_it_opens_the_slot(self):
+        self.client.force_login(self.teacher)
+        data = {"task_type": 3, "number": 1, "lesson": 2, "title": "Homework 2", "question": "",
+                "groups": [self.group.pk], "is_published": "on"}
+        url = reverse("task_edit", args=[self.slot.pk])
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertEqual(self.client.post(url, {**data, "question": "Write an email to a friend."}).status_code, 302)
+        self.client.force_login(self.s)
+        r = self.client.get(self.url)
+        self.assertContains(r, "Submit for marking")
+        self.assertNotContains(r, "Coming soon")
+        self.client.post(self.url, {"essay": "Dear friend, thank you for your email."})
+        self.assertEqual(Submission.objects.count(), 1)

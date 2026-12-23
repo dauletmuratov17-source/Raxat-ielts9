@@ -4,7 +4,7 @@
 {% block title %}My homework{% endblock %}
 {% block content %}
 <h2>My homework</h2>
-<p class="mute">{{ done }} of {{ task_rows|length }} task{{ task_rows|length|pluralize }} sent. Open a lesson to see its tasks.</p>
+<p class="mute">{{ done }} of {{ ready }} task{{ ready|pluralize }} sent. Open a lesson to see its tasks.</p>
 
 {% if task_rows %}
 <div class="lessons">
@@ -12,9 +12,9 @@
   <a class="lesson-card{% if sec.all_done %} done{% endif %}" href="{% url 'student_lesson' sec.lesson %}">
     <span class="ln">Lesson {{ sec.lesson }}</span>
     <b>{{ sec.title|default:"Homework" }}</b>
-    <span class="small mute">{{ sec.rows|length }} task{{ sec.rows|length|pluralize }}{% if sec.due %} · due {{ sec.due|date:"d M" }}{% endif %}</span>
+    <span class="small mute">{% if sec.coming_soon %}Homework will be added later{% else %}{{ sec.ready }} task{{ sec.ready|pluralize }}{% endif %}{% if sec.due %} · due {{ sec.due|date:"d M" }}{% endif %}</span>
     <span class="prog"><i style="width:{{ sec.pct }}%"></i></span>
-    <span class="small">{% if sec.all_done %}All done ✓{% elif sec.done %}{{ sec.done }}/{{ sec.rows|length }} done{% else %}<span class="down">Not started</span>{% endif %}</span>
+    <span class="small">{% if sec.coming_soon %}<span class="mute">Coming soon</span>{% elif sec.all_done %}All done ✓{% elif sec.done %}{{ sec.done }}/{{ sec.ready }} done{% else %}<span class="down">Not started</span>{% endif %}</span>
   </a>
 {% endif %}{% endfor %}
 </div>

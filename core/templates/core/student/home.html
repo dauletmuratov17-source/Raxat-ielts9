@@ -19,7 +19,7 @@
 {% endwith %}{% endif %}
 
 <div class="stats">
-  <div class="stat"><b>{{ done }}/{{ task_rows|length }}</b>homework done</div>
+  <div class="stat"><b>{{ done }}/{{ ready }}</b>homework done</div>
   <div class="stat"><b>{{ latest_display }}</b>latest result</div>
   <div class="stat"><b>{{ change_display }}</b>change since first piece</div>
   <div class="stat"><b>{{ user.target_band|band }}</b>target band</div>
@@ -53,6 +53,8 @@
   <p class="small"><a href="{% url 'student_homework' %}">{% if todo_count > todo|length %}See all {{ todo_count }} unfinished tasks{% else %}All my homework{% endif %} →</a></p>
   {% elif hero %}
     <p class="small mute">Nothing else after this one. <a href="{% url 'student_homework' %}">All my homework →</a></p>
+  {% elif task_rows and not ready %}
+    <div class="empty">Your homework is coming soon. <a href="{% url 'student_homework' %}">See your lessons →</a></div>
   {% elif task_rows %}
     <div class="empty">All your homework is done. Well done! <a href="{% url 'student_progress' %}">See how you've improved →</a></div>
   {% else %}

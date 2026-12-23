@@ -159,6 +159,10 @@ class TaskForm(forms.ModelForm):
             self.fields["task_type"].choices = [(k, n) for k, n in sch.KIND_CHOICES if sch.KINDS[k]["scheme"] in ok]
         self.fields["groups"].help_text = "Which groups get this task."
         self.fields["focus"].required = False
+        self.fields["question"].required = False
+        self.fields["question"].help_text = (
+            "The exam question exactly as students should see it. Leave the question, image and article empty "
+            "to show “Coming soon”: students see the slot but can't answer it yet.")
         self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
         self.fields["task_type"].help_text = (
             "This also decides the marking criteria: IELTS tasks are marked with IELTS bands, "

@@ -249,17 +249,19 @@ def lesson_groups(task_rows):
     for r in task_rows:
         t = r["task"]
         sec = lessons.setdefault(t.lesson or 0, {"lesson": t.lesson, "title": "", "rows": [], "done": 0,
-                                                 "due": None, "marked": 0})
+                                                 "due": None, "marked": 0, "ready": 0})
         sec["rows"].append(r)
+        sec["ready"] += 0 if t.coming_soon else 1
         sec["title"] = sec["title"] or t.lesson_title
-        sec["done"] += 1 if r["first"] else 0
+        sec["done"] += 1 if r["first"] and not t.coming_soon else 0
         sec["marked"] += 1 if r["first"] and r["first"].overall is not None else 0
         if t.due_date and (sec["due"] is None or t.due_date > sec["due"]):
             sec["due"] = t.due_date
     out = [lessons[k] for k in sorted(lessons, key=lambda k: -k)]
     for sec in out:
-        sec["all_done"] = sec["done"] == len(sec["rows"])
-        sec["pct"] = round(100 * sec["done"] / len(sec["rows"]))
+        sec["coming_soon"] = not sec["ready"]
+        sec["all_done"] = bool(sec["ready"]) and sec["done"] == sec["ready"]
+        sec["pct"] = round(100 * sec["done"] / sec["ready"]) if sec["ready"] else 0
     return out
 
 
@@ -297,7 +299,8 @@ def _student_data(user):
         "fmt": fmt, "as_band": as_band,
         "latest_display": latest_display,
         "change_display": change_display,
-        "done": sum(1 for r in task_rows if r["first"]),
+        "done": sum(1 for r in task_rows if r["first"] and not r["task"].coming_soon),
+        "ready": sum(1 for r in task_rows if not r["task"].coming_soon),
         "groups": user.class_groups.all(),
     }
 
@@ -314,7 +317,7 @@ def student_dashboard(request):
         messages.success(request, f"You joined {join_form.group.name}.")
         return redirect("student_dashboard")
     d = _student_data(user)
-    todo = [r for r in d["task_rows"] if not r["first"]]
+    todo = [r for r in d["task_rows"] if not r["first"] and not r["task"].coming_soon]
     todo.sort(key=lambda r: (r["task"].due_date is None, r["task"].due_date or 0, r["task"].lesson or 0, r["task"].number))
     last_marked = next((s for s in sorted(d["marked"], key=lambda s: s.submitted_at, reverse=True)), None)
     hero = None
@@ -327,7 +330,7 @@ def student_dashboard(request):
                 "late": -left if left is not None and left < 0 else 0}
     return render(request, "core/student/home.html", {
         "hero": hero,
-        **{k: d[k] for k in ("latest_display", "change_display", "done", "groups", "task_rows")},
+        **{k: d[k] for k in ("latest_display", "change_display", "done", "ready", "groups", "task_rows")},
         "join_form": join_form,
         "todo": todo[1:4],
         "todo_count": len(todo),
@@ -346,7 +349,7 @@ def student_homework(request):
     d = _student_data(user)
     return render(request, "core/student/homework.html", {
         "task_rows": d["task_rows"], "task_sections": lesson_groups(d["task_rows"]),
-        "done": d["done"], "groups": d["groups"],
+        "done": d["done"], "ready": d["ready"], "groups": d["groups"],
     })
 
 
@@ -389,6 +392,8 @@ def save_draft(request, pk):
     if user.is_teacher:
         return JsonResponse({"ok": False}, status=403)
     task = get_object_or_404(student_tasks(user), pk=pk)
+    if task.coming_soon:
+        return JsonResponse({"ok": False}, status=403)
     text = request.POST.get("text", "")[:30000]
     if text.strip():
         d, _ = Draft.objects.update_or_create(task=task, student=user, defaults={"text": text})
@@ -416,6 +421,9 @@ def task_detail(request, pk):
     elif request.GET.get("rewrite") and mine:
         initial["essay"] = list(mine)[-1].essay  # start the rewrite from the last version
     form = SubmissionForm(request.POST or None, initial=initial)
+    if request.method == "POST" and not user.is_teacher and task.coming_soon:
+        messages.info(request, "This homework hasn't been added yet, so nothing was sent.")
+        return redirect("task_detail", pk=task.pk)
     if request.method == "POST" and not user.is_teacher and form.is_valid():
         essay = form.cleaned_data["essay"].strip()
         sub = Submission.objects.create(
@@ -570,7 +578,7 @@ def missing_work(request, students, tasks, subs, limit=6):
     sent = {(s.student_id, s.task_id) for s in subs}
     units = {}
     for t in tasks:
-        if not t.is_published:
+        if not t.is_published or t.coming_soon:
             continue
         key = ("L", t.lesson) if t.lesson else ("T", t.pk)
         units.setdefault(key, []).append(t)
@@ -768,10 +776,12 @@ def task_list(request):
                 others.append(t)
         cards = []
         for n, ts in sorted(lessons.items(), reverse=True):
-            finished = sum(1 for st in students if all((st.pk, t.pk) in sent for t in ts))
+            ready = [t for t in ts if not t.coming_soon]
+            finished = sum(1 for st in students if ready and all((st.pk, t.pk) in sent for t in ready))
             cards.append({"lesson": n, "title": next((t.lesson_title for t in ts if t.lesson_title), ""),
                           "n": len(ts), "finished": finished, "due": max((t.due_date for t in ts if t.due_date), default=None),
                           "kind": ts[0].kind["label"].split(" (")[0], "part": ts[0].focus_info["short"] if ts[0].is_part else "",
+                          "coming_soon": not ready,
                           "hidden": not any(t.is_published for t in ts),
                           "pct": round(100 * finished / len(students)) if students else 0})
         others.sort(key=lambda t: t.created_at, reverse=True)
