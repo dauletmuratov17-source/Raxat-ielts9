@@ -85,6 +85,10 @@ class ClassGroup(models.Model):
     course = models.CharField("Group type", max_length=12, choices=sch.COURSE_CHOICES, default="ielts",
                               help_text="Decides which homework types and marking criteria fit this group.")
     join_code = models.CharField(max_length=8, unique=True, default=new_join_code)
+    open_signup = models.BooleanField("Sign-up link is open", default=False,
+                                      help_text="Anyone with the link can make an account and join this group.")
+    max_students = models.PositiveIntegerField("Places", null=True, blank=True,
+                                               help_text="Leave empty for no limit.")
     monthly_fee = models.PositiveIntegerField("Monthly fee (so'm)", default=0,
                                               help_text="What each student pays per month, e.g. 300000.")
     lesson_days = models.CharField("Lesson days", max_length=7, blank=True, default="",
@@ -101,6 +105,10 @@ class ClassGroup(models.Model):
 
     def get_absolute_url(self):
         return reverse("teacher_group", args=[self.pk])
+
+    @property
+    def is_full(self):
+        return self.max_students is not None and self.students.count() >= self.max_students
 
     @property
     def weekdays(self):

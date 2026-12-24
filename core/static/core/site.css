@@ -522,6 +522,8 @@ table.xl tr.mrow th{border-bottom:0;padding-top:8px;font-size:13px}table.xl tr.m
 .fixpanel label{cursor:pointer;margin:0}.fixpanel li.done{opacity:.5}.fixpanel li.done s,.fixpanel li.done ins{text-decoration:line-through}
 .fixpanel ins{text-decoration:none;color:var(--teal);font-weight:600}
 
+.hp{position:absolute;left:-9999px}
+
 /* listening and reading homework */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .player{position:sticky;top:8px;z-index:6;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;align-items:center;padding:12px 16px;margin:14px 0;max-width:760px;border-radius:18px;border:1px solid rgba(200,245,60,.35);background:#12160c}

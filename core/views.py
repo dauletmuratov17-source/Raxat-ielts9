@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import ai, insights, quiz, schemes
-from .forms import (AddStudentForm, GroupForm, JoinGroupForm, LessonForm, LessonTaskFormSet, SetPasswordForm,
+from .forms import (AddStudentForm, GroupForm, GroupSignupForm, JoinGroupForm, SignupLinkForm, LessonForm, LessonTaskFormSet, SetPasswordForm,
                     OverrideForm, StudentSignupForm, SubmissionForm, TaskForm)
 from .models import CRIT_KEYS, ClassGroup, Draft, QuizAttempt, Submission, Task, User
 
@@ -170,6 +170,37 @@ def signup(request):
         messages.success(request, "Welcome! Your account is ready.")
         return redirect("student_dashboard")
     return render(request, "registration/signup.html", {"form": form})
+
+
+def join_group(request, code):
+    """One group's own sign-up link: make an account (or use yours) and go straight into that group."""
+    group = ClassGroup.objects.filter(join_code__iexact=code, open_signup=True).first()
+    user = request.user
+    ctx = {"group": group}
+    if group is None:
+        return render(request, "registration/join.html", ctx, status=404)
+    if user.is_authenticated:
+        if user.is_teacher:
+            messages.info(request, "This is the page your students see. Log out to try it.")
+            return redirect("teacher_dashboard")
+        if group.students.filter(pk=user.pk).exists():
+            return redirect("student_dashboard")
+        if request.method == "POST" and not group.is_full:
+            group.students.add(user)
+            messages.success(request, f"You joined {group.name}.")
+            return redirect("student_dashboard")
+        return render(request, "registration/join.html", ctx)
+    form = GroupSignupForm(request.POST or None)
+    if request.method == "POST" and not group.is_full and form.is_valid():
+        user = form.save(commit=False)
+        user.role = User.STUDENT
+        user.save()
+        group.students.add(user)
+        login(request, user)
+        messages.success(request, f"Welcome! You are in {group.name}. Your username is {user.username}. "
+                                  f"Write it down with your password: you need both to log in next time.")
+        return redirect("student_dashboard")
+    return render(request, "registration/join.html", {**ctx, "form": form})
 
 
 @login_required
@@ -677,6 +708,13 @@ def teacher_group(request, pk):
                 student.delete()
                 messages.success(request, f"{name}'s account and work were deleted.")
             return redirect(group)
+        elif "signup_link" in request.POST:
+            form = SignupLinkForm(request.POST, instance=group)
+            if form.is_valid():
+                form.save()
+                messages.success(request, "The sign-up link is open." if group.open_signup else "The sign-up link is closed.")
+            else:
+                messages.error(request, "Places must be a number, or empty for no limit.")
         elif "rename" in request.POST:
             form = GroupForm(request.POST, instance=group)
             if form.is_valid():
@@ -721,11 +759,12 @@ def teacher_group(request, pk):
             crit.append({"name": names[k], "count": shown, "pct": round(avg), "v": avg})
     crit.sort(key=lambda c: c["v"])
     missing = missing_work(request, students, tasks, work)
-    join_url = request.build_absolute_uri(f"/signup/?code={group.join_code}")
+    join_url = request.build_absolute_uri(reverse("join_group", args=[group.join_code]))
     return render(request, "core/teacher/group.html", {
         "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
         "quiz_types": quiz.type_scores(attempts), "quiz_tasks": quiz_averages(tasks, attempts),
         "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
+        "link_form": SignupLinkForm(instance=group),
         "radar": insights.group_radar(firsts), "missing": missing,
         "is_percent": not as_band, "scheme_names": sorted({s.task.scheme["name"] for s in firsts}),
         "rename_form": GroupForm(instance=group), "add_form": add_form, "students": students,

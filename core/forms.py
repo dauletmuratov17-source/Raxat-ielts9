@@ -51,6 +51,31 @@ class StudentSignupForm(forms.ModelForm):
         return user
 
 
+class GroupSignupForm(StudentSignupForm):
+    """Sign-up through one group's own link: there is no group to choose, and no other group is shown."""
+    website = forms.CharField(required=False, widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields.pop("group", None)
+        self.fields["website"] = self.base_fields["website"]  # hidden from people; only spam robots fill it in
+        self.fields["full_name"].widget.attrs["autocomplete"] = "name"
+        self.fields["username"].widget.attrs.update(autocapitalize="none", autocorrect="off", spellcheck="false")
+        self.fields["password"].widget.attrs["autocomplete"] = "new-password"
+
+    def clean_website(self):
+        if self.cleaned_data.get("website"):
+            raise forms.ValidationError("Leave this box empty.")
+        return ""
+
+
+class SignupLinkForm(forms.ModelForm):
+    class Meta:
+        model = ClassGroup
+        fields = ["open_signup", "max_students"]
+        widgets = {"max_students": forms.NumberInput(attrs={"min": 1, "placeholder": "No limit"})}
+
+
 class AddStudentForm(forms.ModelForm):
     """The teacher creates a student account and sends the username and password to the student."""
     full_name = forms.CharField(max_length=150, label="Student's name",
@@ -105,6 +130,8 @@ class JoinGroupForm(forms.Form):
             self.group = ClassGroup.objects.get(join_code=code)
         except ClassGroup.DoesNotExist:
             raise forms.ValidationError("No group has this code. Check it with your teacher.")
+        if self.group.is_full:
+            raise forms.ValidationError("This group is full. Ask your teacher.")
         return code
 
 

@@ -1105,3 +1105,60 @@ class ListeningTests(TestCase):
         self.url = reverse("task_detail", args=[t.pk])
         self.assertContains(self.client.get(self.url), "The train left.")
         self.assertContains(self.send(q1="A"), "✓ Correct")
+
+
+class SignupLinkTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user("t", password="pass12345!", role=User.TEACHER)
+        self.group = ClassGroup.objects.create(name="INTENSIVE", course="multilevel", teacher=self.teacher, open_signup=True)
+        self.other = ClassGroup.objects.create(name="SECRETGROUP", teacher=self.teacher)
+        self.url = reverse("join_group", args=[self.group.join_code])
+        self.data = {"full_name": "Ann Lee", "username": "ann", "password": "secret1"}
+
+    def test_new_student_joins_only_this_group(self):
+        r = self.client.get(self.url.lower().replace("/JOIN/", "/join/"))
+        self.assertContains(r, "INTENSIVE")
+        self.assertNotContains(r, "SECRETGROUP")
+        r = self.client.post(self.url, {**self.data, "group": self.other.pk, "role": "teacher"}, follow=True)
+        self.assertContains(r, "Your username is ann")
+        ann = User.objects.get(username="ann")
+        self.assertEqual((list(ann.class_groups.all()), ann.role, ann.is_staff), ([self.group], User.STUDENT, False))
+
+    def test_closed_wrong_and_full_links(self):
+        for g in (self.other,):
+            r = self.client.post(reverse("join_group", args=[g.join_code]), self.data)
+            self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.client.get("/join/NOPE/").status_code, 404)
+        self.group.max_students = 1
+        self.group.save()
+        self.client.post(self.url, self.data)
+        self.client.logout()
+        r = self.client.post(self.url, {**self.data, "username": "bob"})
+        self.assertContains(r, "This group is full")
+        self.assertFalse(User.objects.filter(username="bob").exists())
+        bob = User.objects.create_user("bob", password="x")
+        self.client.force_login(bob)
+        self.client.post(self.url)
+        r = self.client.post(reverse("student_dashboard"), {"join_code": self.group.join_code})
+        self.assertContains(r, "This group is full")
+        self.assertEqual(self.group.students.count(), 1)
+
+    def test_robots_and_taken_usernames(self):
+        self.client.post(self.url, {**self.data, "website": "http://spam"})
+        self.assertFalse(User.objects.filter(username="ann").exists())
+        User.objects.create_user("Ann", password="x")
+        self.assertContains(self.client.post(self.url, self.data), "This username is taken")
+
+    def test_student_with_account_joins(self):
+        self.client.force_login(User.objects.create_user("bob", password="x"))
+        self.assertContains(self.client.get(self.url), "You already have an account")
+        self.assertRedirects(self.client.post(self.url), reverse("student_dashboard"))
+        self.assertEqual(self.group.students.count(), 1)
+
+    def test_teacher_sets_link(self):
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.get(self.group.get_absolute_url()), self.url)
+        self.client.post(self.group.get_absolute_url(), {"signup_link": "1", "max_students": "150"})
+        self.group.refresh_from_db()
+        self.assertEqual((self.group.open_signup, self.group.max_students), (False, 150))
+        self.assertNotContains(self.client.get(self.group.get_absolute_url()), self.url)

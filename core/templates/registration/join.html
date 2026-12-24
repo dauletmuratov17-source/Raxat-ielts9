@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block title %}Join{% if group %} {{ group.name }}{% endif %}{% endblock %}
+{% block bodyclass %}fx auth-page{% endblock %}
+{% block fx %}{% include "core/_fx.html" %}{% endblock %}
+{% block content %}
+<div class="auth">
+  <div class="hero-copy">
+    <span class="tag">● {% if group %}{{ group.get_course_display }}{% else %}Sign-up{% endif %}</span>
+    <h1>{% if group %}Join<br><em>{{ group.name }}</em>{% else %}This link<br><em>isn't open.</em>{% endif %}</h1>
+    {% if group %}<p class="mute">Make your account once. Then do your homework here and watch your scores grow lesson by lesson.</p>{% endif %}
+  </div>
+  <div class="auth-card">
+    {% if not group %}
+    <h2>Check the link</h2>
+    <p>The link may be typed wrong, or your teacher has closed it. Ask your teacher for the new one.</p>
+    <p class="mute small">Already have an account? <a href="{% url 'login' %}">Log in</a>.</p>
+    {% elif group.is_full %}
+    <h2>This group is full</h2>
+    <p>All the places are taken. Ask the teacher about the next group.</p>
+    <p class="mute small">Already have an account? <a href="{% url 'login' %}">Log in</a>.</p>
+    {% elif user.is_authenticated %}
+    <h2>Hello, {{ user.display_name }}</h2>
+    <p>You already have an account, so you only need to join.</p>
+    <form method="post">{% csrf_token %}<button style="width:100%">Join {{ group.name }}</button></form>
+    {% else %}
+    <h2>Create your account</h2>
+    <form method="post" class="form" onsubmit="const b=this.querySelector('button');if(b.disabled)return false;b.disabled=true">{% csrf_token %}
+      {% for f in form %}{% if f.name == 'website' %}<div class="hp" aria-hidden="true">{{ f }}</div>{% else %}<p>{{ f.errors }}{{ f.label_tag }}{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}</p>{% endif %}{% endfor %}
+      <button style="width:100%">Create account and join</button>
+    </form>
+    <p class="mute small" style="margin-top:14px">Already have an account? <a href="{% url 'login' %}?next={{ request.path|urlencode }}">Log in and join</a>.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
