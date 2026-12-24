@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Max, Q
 from django.urls import reverse
 from django.http import Http404, HttpResponse, JsonResponse
@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from . import ai, insights, quiz, schemes
 from .forms import (AddStudentForm, GroupForm, GroupSignupForm, JoinGroupForm, SignupLinkForm, LessonForm, LessonTaskFormSet, SetPasswordForm,
-                    OverrideForm, StudentSignupForm, SubmissionForm, TaskForm)
+                    OverrideForm, StudentSignupForm, SubmissionForm, TaskForm, check_recording)
 from .models import CRIT_KEYS, ClassGroup, Draft, QuizAttempt, Submission, Task, User
 
 
@@ -285,6 +285,14 @@ def student_task_rows(user, tasks, subs=None):
     return rows
 
 
+def by_section(items, name):
+    """Split a lesson's tasks into its parts (e.g. easy, medium, hard), in the order the parts first appear."""
+    parts = {}
+    for x in items:
+        parts.setdefault(name(x), []).append(x)
+    return [{"name": k, "rows": v} for k, v in parts.items()]
+
+
 def lesson_groups(task_rows):
     """Student homework split into lessons, newest first; homework without a lesson last."""
     lessons = {}
@@ -301,6 +309,7 @@ def lesson_groups(task_rows):
             sec["due"] = t.due_date
     out = [lessons[k] for k in sorted(lessons, key=lambda k: -k)]
     for sec in out:
+        sec["parts"] = by_section(sec["rows"], lambda r: r["task"].section)
         sec["coming_soon"] = not sec["ready"]
         sec["all_done"] = bool(sec["ready"]) and sec["done"] == sec["ready"]
         sec["pct"] = round(100 * sec["done"] / sec["ready"]) if sec["ready"] else 0
@@ -892,6 +901,35 @@ def task_list(request):
     return render(request, "core/teacher/task_list.html", ctx)
 
 
+def add_recordings(request, tasks):
+    """Several recordings at once: "Exercise 3.mp3" goes to the listening task whose title ends in "Exercise 3"."""
+    def last_number(text):
+        found = re.findall(r"\d+", text)
+        return int(found[-1]) if found else None
+
+    done, problems = [], []
+    for f in request.FILES.getlist("files"):
+        n = last_number(re.sub(r"\s*\(\d+\)$", "", f.name.rsplit(".", 1)[0]))  # "Exercise 3 (1)" is a second download
+        match = [t for t in tasks if t.is_listening and n is not None and last_number(t.title) == n]
+        if len(match) != 1:
+            problems.append(f"{f.name}: " + ("no listening task here has this number in its title" if not match
+                                             else "more than one task has this number, so add it on the task's Edit page"))
+            continue
+        try:
+            check_recording(f)
+        except ValidationError as exc:
+            problems.append(f"{f.name}: {exc.messages[0]}")
+            continue
+        match[0].audio.save(f.name, f)
+        done.append(match[0].title)
+    if done:
+        messages.success(request, "Recordings added: " + ", ".join(done) + ".")
+    for p in problems:
+        messages.error(request, p)
+    if not done and not problems:
+        messages.error(request, "Choose the recordings first.")
+
+
 @teacher_required
 def teacher_lesson(request, group_pk, lesson):
     """One lesson of one group: its tasks, who hasn't sent them, and actions for the whole lesson."""
@@ -899,6 +937,9 @@ def teacher_lesson(request, group_pk, lesson):
     tasks = list(group.tasks.filter(lesson=lesson).order_by("number").prefetch_related("groups"))
     if not tasks:
         raise Http404
+    if request.method == "POST" and "recordings" in request.POST:
+        add_recordings(request, tasks)
+        return redirect("teacher_lesson", group.pk, lesson)
     if request.method == "POST" and "delete_lesson" in request.POST:
         n = 0
         for t in tasks:
@@ -918,6 +959,7 @@ def teacher_lesson(request, group_pk, lesson):
     others = [g for g in teacher_groups(request.user).order_by("course", "name")
               if g.pk != group.pk and suits(tasks[0], g)]
     return render(request, "core/teacher/lesson.html", {
+        "parts": by_section(tasks, lambda t: t.section), "has_listening": any(t.is_listening for t in tasks),
         "group": group, "lesson": lesson, "tasks": tasks, "n_students": len(students),
         "title": next((t.lesson_title for t in tasks if t.lesson_title), ""),
         "missing": missing_work(request, students, tasks, subs, limit=1),

@@ -1162,3 +1162,27 @@ class SignupLinkTests(TestCase):
         self.group.refresh_from_db()
         self.assertEqual((self.group.open_signup, self.group.max_students), (False, 150))
         self.assertNotContains(self.client.get(self.group.get_absolute_url()), self.url)
+
+
+class LessonPartsTests(ListeningTests):
+    def test_parts_and_many_recordings(self):
+        titles = ("Exercise 1", "Exercise 3")
+        tasks = [Task.objects.create(task_type=7, lesson=1, number=n, title=t, section="Easy", quiz_text=QUIZ)
+                 for n, t in enumerate(titles, 2)]
+        for t in tasks:
+            t.groups.add(self.group)
+        self.client.force_login(self.teacher)
+        url = reverse("teacher_lesson", args=[self.group.pk, 1])
+        self.assertContains(self.client.get(url), "Easy")
+        files = [SimpleUploadedFile("Exercise 3 (1).mp3", self.sound), SimpleUploadedFile("Exercise 1.mp3", self.sound),
+                 SimpleUploadedFile("Exercise 9.mp3", self.sound), SimpleUploadedFile("Exercise 12.mp3", b"not a sound")]
+        r = self.client.post(url, {"recordings": "1", "files": files}, follow=True)
+        self.assertContains(r, "Recordings added: Exercise 3, Exercise 1.")
+        self.assertContains(r, "Exercise 9.mp3: no listening task")
+        self.assertContains(r, "Exercise 12.mp3: This is not an MP3")
+        for t in tasks:
+            t.refresh_from_db()
+            self.assertTrue(t.audio)
+        self.client.force_login(self.ann)
+        r = self.client.get(reverse("student_lesson", args=[1]))
+        self.assertEqual([p["name"] for p in r.context["sec"]["parts"]], ["", "Easy"])

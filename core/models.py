@@ -145,6 +145,8 @@ class Task(models.Model):
     lesson = models.PositiveSmallIntegerField(null=True, blank=True,
                                               help_text="Lesson number. Tasks with the same lesson number are shown together.")
     lesson_title = models.CharField(max_length=120, blank=True, help_text="Optional, e.g. Introductions and overviews.")
+    section = models.CharField("Part of the lesson", max_length=80, blank=True,
+                               help_text="Optional heading, e.g. Listening Part 1: Easy. Tasks with the same heading are shown together.")
     focus = models.CharField("What students write", max_length=20, choices=sch.FOCUS_CHOICES, default="full",
                              help_text="Choose a part only (e.g. introduction and overview) for practice homework.")
     title = models.CharField(max_length=200)

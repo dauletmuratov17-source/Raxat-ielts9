@@ -16,9 +16,10 @@
   <button type="button" class="ghost copy" data-text="{{ m.text }}">Copy reminder</button></div></div>
 {% else %}<p class="up">Everyone in {{ group.name }} has sent all of this lesson ✓</p>{% endif %}{% endfor %}
 
+{% for p in parts %}{% if p.name %}<h3 class="lesson-h">{{ p.name }}</h3>{% endif %}
 <div class="scroll" style="margin-top:14px"><table class="stack hw">
   <thead><tr><th>Task</th><th>Title</th><th>Due</th><th>Visible</th><th class="num">Sent in</th><th></th></tr></thead>
-  <tbody>{% for t in tasks %}<tr>
+  <tbody>{% for t in p.rows %}<tr>
     <td><span class="tag">{{ t.short_label }}</span></td>
     <td><a href="{% url 'task_detail' t.pk %}">{{ t.title }}</a>{% if t.image %} <span class="small mute">· picture</span>{% endif %}{% if t.other_groups %}<div class="small mute">also: {% for g in t.other_groups %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
     <td class="small">{{ t.due_date|date:"d M"|default:"–" }}</td>
@@ -27,6 +28,14 @@
     <td class="acts"><a href="{% url 'task_edit' t.pk %}?g={{ group.pk }}">Edit</a></td>
   </tr>{% endfor %}</tbody>
 </table></div>
+{% endfor %}
+
+{% if has_listening %}
+<div class="card" style="margin-top:22px"><h3>Add recordings</h3>
+  <p class="small mute">Choose one or several MP3 files together. “Exercise 3.mp3” goes to the task whose title ends in “Exercise 3”, and replaces the recording it had.</p>
+  <form method="post" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center" onsubmit="const b=this.querySelector('button');if(b.disabled)return false;b.textContent='Uploading…';setTimeout(()=>b.disabled=true)">{% csrf_token %}
+    <input type="hidden" name="recordings" value="1"><input type="file" name="files" multiple required accept=".mp3,.m4a,audio/mpeg,audio/mp4" aria-label="Recordings" style="flex:1;min-width:220px"><button>Upload</button></form></div>
+{% endif %}
 
 <div class="lesson-tools">
   {% if give_to %}

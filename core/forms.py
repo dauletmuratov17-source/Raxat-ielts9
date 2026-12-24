@@ -166,7 +166,7 @@ class GroupForm(forms.ModelForm):
 class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
-        fields = ["task_type", "focus", "lesson", "lesson_title", "number", "title", "question", "audio", "image", "word_min",
+        fields = ["task_type", "focus", "lesson", "lesson_title", "section", "number", "title", "question", "audio", "image", "word_min",
                   "article", "quiz_text", "target_language", "groups", "due_date", "is_published"]
         widgets = {
             "question": forms.Textarea(attrs={"rows": 5}),
@@ -206,16 +206,7 @@ class TaskForm(forms.ModelForm):
     def clean_audio(self):
         f = self.cleaned_data.get("audio")
         if f and hasattr(f, "content_type"):  # a new upload, not the recording already saved
-            if f.size > MAX_AUDIO_MB * 1024 * 1024:
-                raise forms.ValidationError(f"This file is bigger than {MAX_AUDIO_MB} MB. Save it as an MP3 first.")
-            head = f.read(12)
-            f.seek(0)
-            name = f.name.lower()
-            is_mp3 = name.endswith(".mp3") and (head[:3] == b"ID3" or (head[:1] == b"\xff" and head[1:2] and head[1] & 0xE0 == 0xE0))
-            is_m4a = name.endswith(".m4a") and head[4:8] == b"ftyp"
-            if not (is_mp3 or is_m4a):
-                raise forms.ValidationError("This is not an MP3 or M4A recording, so some phones can't play it. "
-                                            "Save it as an MP3 and choose it again.")
+            check_recording(f)
         return f
 
     def clean(self):
@@ -230,6 +221,22 @@ class TaskForm(forms.ModelForm):
 
 
 MAX_AUDIO_MB = 40
+
+
+def check_recording(f):
+    """Refuse files that some phones can't play."""
+    if f.size > MAX_AUDIO_MB * 1024 * 1024:
+        raise forms.ValidationError(f"This file is bigger than {MAX_AUDIO_MB} MB. Save it as an MP3 first.")
+    head = f.read(12)
+    f.seek(0)
+    name = f.name.lower()
+    is_mp3 = name.endswith(".mp3") and (head[:3] == b"ID3" or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0))
+    is_m4a = name.endswith(".m4a") and head[4:8] == b"ftyp"
+    if not (is_mp3 or is_m4a):
+        raise forms.ValidationError("This is not an MP3 or M4A recording, so some phones can't play it. "
+                                    "Save it as an MP3 and choose it again.")
+
+
 WRITING_CHOICES = [(k, n) for k, n in sch.KIND_CHOICES if k not in sch.QUIZ_KINDS]
 
 

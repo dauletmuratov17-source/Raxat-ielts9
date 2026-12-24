@@ -7,5 +7,6 @@
 <h2>Lesson {{ sec.lesson }}{% if sec.title %}: {{ sec.title }}{% endif %}</h2>
 <p class="mute small">{% if sec.coming_soon %}Coming soon{% else %}{{ sec.done }}/{{ sec.ready }} done{% endif %}{% if sec.due %} · due {{ sec.due|date:"j F" }}{% endif %}</p>
 <div class="prog big"><i style="width:{{ sec.pct }}%"></i></div>
-{% include "core/student/_task_table.html" with rows=sec.rows %}
+{% for p in sec.parts %}{% if p.name %}<h3 class="lesson-h">{{ p.name }}</h3>{% endif %}
+{% include "core/student/_task_table.html" with rows=p.rows %}{% endfor %}
 {% endblock %}
