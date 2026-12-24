@@ -577,3 +577,5 @@ label.pick{cursor:pointer}.pick input{position:absolute;opacity:0;width:1px;heig
 .part li a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 4px;color:var(--ink);text-decoration:none}
 .part li a:hover .pt{color:var(--lime)}.part .pt{font-weight:500}.part .go{color:var(--lime);font-weight:600;font-size:15px;white-space:nowrap}
 .part.soon{opacity:.65}
+
+.play.wait{animation:pw 1s ease-in-out infinite alternate}@keyframes pw{to{opacity:.45}}
