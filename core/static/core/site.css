@@ -19,7 +19,7 @@ nav a.on{background:var(--ink);color:var(--bg)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0 26px}
 .stat{background:var(--panel);border-radius:10px;padding:12px 16px}
 .stat b{display:block;font:600 clamp(26px,3vw,34px)/1.1 Newsreader,serif}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto;overflow-y:hidden}
 table{border-collapse:collapse;width:100%}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-weight:500;color:var(--mute);font-size:14px;white-space:nowrap}

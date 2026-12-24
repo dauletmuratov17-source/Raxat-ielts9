@@ -27,7 +27,7 @@
       el.querySelectorAll(".count").forEach(countUp);
       if (el.classList.contains("count")) countUp(el);
     });
-  }, { rootMargin: "0px 0px -8% 0px" });
+  });  // no margin: a last row near the bottom of the window must still appear
   items.forEach((el, i) => {
     el.classList.add(fx ? "rv" : "rv-soft");
     el.style.setProperty("--d", (i % 6) * 60 + "ms");
