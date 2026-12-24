@@ -42,3 +42,9 @@ def som(value):
 @register.filter
 def get(d, key):
     return d.get(key) if hasattr(d, "get") else None
+
+
+@register.filter
+def without(title, part):
+    """A title under its own heading: "Easy: Exercise 1" under "Easy" is just "Exercise 1"."""
+    return title[len(part) + 1:].strip() or title if title.lower().startswith(f"{part.lower()}:") else title

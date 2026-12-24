@@ -17,7 +17,7 @@
 
   // Reveal: cards zoom/slide in as they come into view
   const sel = fx
-    ? ".stat,.card,.lesson-card,.lrow,.hw-groups a,.fig,.radar,.notsent,.waiting,.bar,table.stack tbody tr,.auth-card,.hero-copy>*"
+    ? ".stat,.prog.big,.part,.card,.lesson-card,.lrow,.hw-groups a,.fig,.radar,.notsent,.waiting,.bar,table.stack tbody tr,.auth-card,.hero-copy>*"
     : ".card,.lesson-card,.fig,.radar,.bands,.fixfirst,.good-box";
   const items = [...document.querySelectorAll(sel)].filter(el => !el.closest(".writebar,.lesson-nav"));
   const io = new IntersectionObserver(entries => {

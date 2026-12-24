@@ -310,6 +310,10 @@ def lesson_groups(task_rows):
     out = [lessons[k] for k in sorted(lessons, key=lambda k: -k)]
     for sec in out:
         sec["parts"] = by_section(sec["rows"], lambda r: r["task"].section)
+        for p in sec["parts"]:
+            ready = [r for r in p["rows"] if not r["task"].coming_soon]
+            p["ready"], p["done"] = len(ready), sum(1 for r in ready if r["first"])
+            p["pct"] = round(100 * p["done"] / len(ready)) if ready else 0
         sec["coming_soon"] = not sec["ready"]
         sec["all_done"] = bool(sec["ready"]) and sec["done"] == sec["ready"]
         sec["pct"] = round(100 * sec["done"] / sec["ready"]) if sec["ready"] else 0

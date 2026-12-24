@@ -1,4 +1,4 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load ielts %}
 {% block bodyclass %}fx{% endblock %}
 {% block fx %}{% include "core/_fx.html" %}{% endblock %}
 {% block title %}Lesson {{ sec.lesson }}{% endblock %}
@@ -7,6 +7,20 @@
 <h2>Lesson {{ sec.lesson }}{% if sec.title %}: {{ sec.title }}{% endif %}</h2>
 <p class="mute small">{% if sec.coming_soon %}Coming soon{% else %}{{ sec.done }}/{{ sec.ready }} done{% endif %}{% if sec.due %} · due {{ sec.due|date:"j F" }}{% endif %}</p>
 <div class="prog big"><i style="width:{{ sec.pct }}%"></i></div>
-{% for p in sec.parts %}{% if p.name %}<h3 class="lesson-h">{{ p.name }}</h3>{% endif %}
-{% include "core/student/_task_table.html" with rows=p.rows %}{% endfor %}
+{% for p in sec.parts %}{% if not p.name %}{% include "core/student/_task_table.html" with rows=p.rows %}{% endif %}{% endfor %}
+<div class="parts">
+{% for p in sec.parts %}{% if p.name %}
+<section class="part{% if p.ready and p.done == p.ready %} done{% endif %}{% if not p.ready %} soon{% endif %}">
+  <div class="part-h"><h3>{{ p.name }}</h3><span class="small mute">{% if p.ready %}{{ p.done }}/{{ p.ready }} done{% else %}Coming soon{% endif %}</span></div>
+  <span class="prog"><i style="width:{{ p.pct }}%"></i></span>
+  <ul>{% for r in p.rows %}<li><a href="{% url 'task_detail' r.task.pk %}">
+    <span class="pt">{{ r.task.title|without:p.name }}</span>
+    {% if r.task.coming_soon %}{% if p.ready %}<span class="small mute">Coming soon</span>{% endif %}
+    {% elif not r.first %}<span class="go">Start →</span>
+    {% elif r.first.overall is not None %}<span class="cell" style="{{ r.first.percent|shade }};width:auto;padding:4px 10px">{{ r.first.overall_display }}</span>
+    {% else %}<span class="small mute">Sent</span>{% endif %}
+  </a></li>{% endfor %}</ul>
+</section>
+{% endif %}{% endfor %}
+</div>
 {% endblock %}

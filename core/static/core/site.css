@@ -566,3 +566,14 @@ label.pick{cursor:pointer}.pick input{position:absolute;opacity:0;width:1px;heig
 .skills{display:flex;gap:6px;margin:0 0 14px}
 .skills a{border:1px solid var(--glass-line);color:var(--ink)}.skills a.on{background:var(--lime);border-color:var(--lime);color:#0b0d08}
 @media(max-width:600px){.qscore{grid-template-columns:minmax(0,1fr)}.play{width:46px;height:46px}}
+
+/* a lesson in parts: easy, medium, hard */
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;align-items:start;margin-top:18px}
+.part{border:1px solid var(--glass-line);border-radius:18px;background:#0e110d;padding:16px 16px 8px}
+.part.done{border-color:color-mix(in srgb,var(--teal) 55%,transparent)}
+.part-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.part-h h3{margin:0;font-size:22px}
+.part .prog{margin:10px 0 6px}
+.part ul{list-style:none;margin:0;padding:0}.part li + li{border-top:1px solid var(--glass-line)}
+.part li a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 4px;color:var(--ink);text-decoration:none}
+.part li a:hover .pt{color:var(--lime)}.part .pt{font-weight:500}.part .go{color:var(--lime);font-weight:600;font-size:15px;white-space:nowrap}
+.part.soon{opacity:.65}
