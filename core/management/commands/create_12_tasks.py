@@ -10,9 +10,9 @@ class Command(BaseCommand):
         made = 0
         for t in (1, 2):
             for n in range(1, 7):
-                _, created = Task.objects.get_or_create(
-                    task_type=t, number=n,
-                    defaults={"title": f"Homework {n} (fill in)", "question": "Write the question here.", "is_published": False},
-                )
-                made += created
+                if Task.objects.filter(task_type=t, number=n).exists():  # there can be several, one per lesson
+                    continue
+                Task.objects.create(task_type=t, number=n, title=f"Homework {n} (fill in)",
+                                    question="Write the question here.", is_published=False)
+                made += 1
         self.stdout.write(self.style.SUCCESS(f"Created {made} empty tasks. Fill them in on the Homework page and tick 'Is published'."))

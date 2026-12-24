@@ -1,10 +1,12 @@
 """Run with:  python manage.py test"""
 import datetime as dt
 import tempfile
+from io import StringIO
 from decimal import Decimal
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -1193,3 +1195,12 @@ class LessonPartsTests(ListeningTests):
         r = self.client.get(reverse("student_lesson", args=[1]))
         self.assertContains(r, "1/2 done")
         self.assertContains(r, "1/3")
+
+
+class EmptySlotsCommandTests(TestCase):
+    def test_works_when_lessons_share_numbers(self):
+        for lesson in (1, 2):
+            Task.objects.create(task_type=1, number=1, lesson=lesson, title="Chart")
+        call_command("create_12_tasks", stdout=StringIO())
+        self.assertEqual(Task.objects.filter(task_type=1, number=1).count(), 2)
+        self.assertEqual(Task.objects.count(), 13)
