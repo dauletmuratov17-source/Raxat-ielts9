@@ -1,5 +1,6 @@
 from django import forms
 
+from . import quiz
 from . import schemes as sch
 
 from .models import WEEKDAYS, ClassGroup, Submission, Task, User, days_from_name
@@ -138,11 +139,13 @@ class GroupForm(forms.ModelForm):
 class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
-        fields = ["task_type", "focus", "lesson", "lesson_title", "number", "title", "question", "image", "word_min",
-                  "article", "target_language", "groups", "due_date", "is_published"]
+        fields = ["task_type", "focus", "lesson", "lesson_title", "number", "title", "question", "audio", "image", "word_min",
+                  "article", "quiz_text", "target_language", "groups", "due_date", "is_published"]
         widgets = {
             "question": forms.Textarea(attrs={"rows": 5}),
             "article": forms.Textarea(attrs={"rows": 10}),
+            "quiz_text": forms.Textarea(attrs={"rows": 18, "spellcheck": "false"}),
+            "audio": forms.FileInput(attrs={"accept": ".mp3,.m4a,audio/mpeg,audio/mp4"}),
             "target_language": forms.Textarea(attrs={"rows": 5}),
             "groups": forms.CheckboxSelectMultiple,
             "due_date": forms.DateInput(attrs={"type": "date"}),
@@ -163,19 +166,44 @@ class TaskForm(forms.ModelForm):
         self.fields["question"].help_text = (
             "The exam question exactly as students should see it. Leave the question, image and article empty "
             "to show “Coming soon”: students see the slot but can't answer it yet.")
+        self.fields["audio"].help_text = "An MP3 or M4A file, up to 40 MB. One recording for the whole task."
         self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
         self.fields["task_type"].help_text = (
             "This also decides the marking criteria: IELTS tasks are marked with IELTS bands, "
             "Multi-level tasks with the Multi-level criteria, and General English / Pre-IELTS "
-            "writing with the General English criteria.")
+            "writing with the General English criteria. Listening and reading are marked by the site at once.")
 
     def clean_focus(self):
         return self.cleaned_data.get("focus") or "full"
 
+    def clean_audio(self):
+        f = self.cleaned_data.get("audio")
+        if f and hasattr(f, "content_type"):  # a new upload, not the recording already saved
+            if f.size > MAX_AUDIO_MB * 1024 * 1024:
+                raise forms.ValidationError(f"This file is bigger than {MAX_AUDIO_MB} MB. Save it as an MP3 first.")
+            head = f.read(12)
+            f.seek(0)
+            name = f.name.lower()
+            is_mp3 = name.endswith(".mp3") and (head[:3] == b"ID3" or (head[:1] == b"\xff" and head[1:2] and head[1] & 0xE0 == 0xE0))
+            is_m4a = name.endswith(".m4a") and head[4:8] == b"ftyp"
+            if not (is_mp3 or is_m4a):
+                raise forms.ValidationError("This is not an MP3 or M4A recording, so some phones can't play it. "
+                                            "Save it as an MP3 and choose it again.")
+        return f
+
     def clean(self):
         data = super().clean()
         check_groups_suit(self, data)
+        if data.get("task_type") in sch.QUIZ_KINDS and data.get("quiz_text", "").strip():
+            try:
+                quiz.parse(data["quiz_text"])
+            except quiz.QuizError as exc:
+                self.add_error("quiz_text", str(exc))
         return data
+
+
+MAX_AUDIO_MB = 40
+WRITING_CHOICES = [(k, n) for k, n in sch.KIND_CHOICES if k not in sch.QUIZ_KINDS]
 
 
 def check_groups_suit(form, data):
@@ -213,7 +241,7 @@ class LessonForm(forms.Form):
     lesson = forms.IntegerField(min_value=1, max_value=999, label="Lesson number")
     lesson_title = forms.CharField(max_length=120, required=False, label="Lesson topic (optional)",
                                    widget=forms.TextInput(attrs={"placeholder": "e.g. Introductions and overviews"}))
-    task_type = forms.TypedChoiceField(choices=sch.KIND_CHOICES, coerce=int, label="Type of homework")
+    task_type = forms.TypedChoiceField(choices=WRITING_CHOICES, coerce=int, label="Type of homework")
     focus = forms.ChoiceField(choices=sch.FOCUS_CHOICES, label="What students write", initial="full")
     common_question = forms.CharField(
         required=False, label="Question for every task (optional)", widget=forms.Textarea(attrs={"rows": 3}),
@@ -233,7 +261,7 @@ class LessonForm(forms.Form):
         self.fields["groups"].label_from_instance = lambda g: f"{g.name} ({g.get_course_display()})"
         if for_group is not None:
             ok = sch.COURSE_SCHEMES.get(for_group.course, set())
-            self.fields["task_type"].choices = [(k, n) for k, n in sch.KIND_CHOICES if sch.KINDS[k]["scheme"] in ok]
+            self.fields["task_type"].choices = [(k, n) for k, n in WRITING_CHOICES if sch.KINDS[k]["scheme"] in ok]
 
     def clean(self):
         data = super().clean()

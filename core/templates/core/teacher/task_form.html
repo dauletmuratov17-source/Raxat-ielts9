@@ -6,8 +6,41 @@
 {% if for_group and not task %}<p class="mute small">{{ for_group.name }} is already ticked below, and only the homework types that suit a {{ for_group.get_course_display }} group are offered. You can tick more groups to give them the same task.</p>{% endif %}
 <form method="post" enctype="multipart/form-data" onsubmit="var b=this.querySelector('button:not([type=button])');if(b.disabled)return false;b.disabled=true;b.textContent='Saving…'" class="form" style="max-width:780px">{% csrf_token %}
   {{ form.as_p }}
+  <div id="quiz-help" hidden>
+    {% if has_attempts %}<p class="note">Students have already answered this. If you correct an answer, their scores change by themselves. Don't change the question numbers.</p>{% endif %}
+    {% if task.audio %}<p class="small">Recording saved now: <audio controls preload="none" src="{{ task.audio_url }}" style="display:block;width:100%;margin-top:6px"></audio></p>{% endif %}
+    <details class="small"><summary>How to write the questions</summary>
+      <div class="essay" style="font:14px/1.5 ui-monospace,Menlo,monospace">1.
+Type: Requests
+Script: Can you give me some money?
+A) Thanks.
+B) I'm afraid I can't.
+C) No, I will.
+Answer: B
+Why: It is a request, so the reply says yes or no.
+
+2. The library closes at
+Type: Notes
+Answer: 4 pm / four o'clock</div>
+      <p>Students see the options, and any words after the number. They see the script, answer and explanation only after they send their answers. “Type” is used to show weak points. For a typed answer leave out A, B, C, and put a slash between answers you accept. “Time: 0:34” adds a “Listen again” button. To share options between questions (matching), write them above question 1.</p></details>
+  </div>
   <button>Save task</button>
 </form>
+<script>
+// Listening and reading need different boxes from writing, so show only the ones for the chosen type
+(function(){
+  const type=document.getElementById("id_task_type"), box=n=>document.getElementById("id_"+n)?.closest("p");
+  if(!type) return;
+  const label=(n,t)=>{const l=document.querySelector('label[for=id_'+n+']');if(l){l.dataset.t??=l.textContent;l.textContent=t||l.dataset.t}};
+  const help=document.getElementById("quiz-help"), quizBox=box("quiz_text"); quizBox.after(help);
+  const upd=()=>{const k=+type.value, quiz={{ quiz_kinds }}.includes(k);
+    ["focus","word_min","target_language"].forEach(n=>{const b=box(n);if(b)b.hidden=quiz});
+    quizBox.hidden=help.hidden=!quiz; box("audio").hidden=k!==7;
+    ["question","image","article"].forEach(n=>{const h=box(n)?.querySelector(".helptext");if(h)h.hidden=quiz});
+    label("question",quiz?"Instructions (optional):":""); label("article",quiz?(k===8?"Text to read:":"Text to show with the questions (optional):"):"")};
+  type.addEventListener("change",upd); upd();
+})();
+</script>
 {% if task %}
 <form method="post" action="{% url 'task_delete' task.pk %}" style="margin-top:30px" onsubmit="return confirm('Delete this task and all its submissions? This cannot be undone.')">{% csrf_token %}
   <button class="red">Delete task</button>

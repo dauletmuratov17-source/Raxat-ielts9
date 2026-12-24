@@ -16,6 +16,16 @@
   <p class="mute small">Six areas of writing{% if radar.latest %}: the dashed shape is the first homework, the lime shape the latest. Bigger is better{% endif %}.</p>
   {% include "core/_radar.html" %}
 
+  {% if attempts %}
+  <h3 style="margin-top:28px">Listening and reading</h3>
+  <p class="mute small">Question types, weakest first (first tries only).</p>
+  {% include "core/_types.html" with types=quiz_types %}
+  <h3 style="margin-top:18px">Listening and reading results over time</h3>
+  {{ quiz_points|json_script:"qpts" }}
+  <div class="fig" data-chart="qpts" data-series="overall" data-percent="1"></div>
+  {% for a in attempts %}<p style="margin:6px 0"><a href="{{ a.get_absolute_url }}">{{ a.task.short_label }} {{ a.task.title }}</a> <span class="small mute">· {{ a.submitted_at|date:"d M" }}{% if a.is_rewrite %} · practice{% endif %}</span> · {{ a.overall_display }}</p>{% endfor %}
+  {% endif %}
+
   <h3 style="margin-top:28px">All submissions</h3>
   {% if subs %}
   <div class="scroll"><table class="stack">

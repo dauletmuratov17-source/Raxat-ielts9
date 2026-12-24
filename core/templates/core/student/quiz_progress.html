@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block bodyclass %}fx{% endblock %}
+{% block fx %}{% include "core/_fx.html" %}{% endblock %}
+{% block title %}My improvement{% endblock %}
+{% block content %}
+<h2>My improvement</h2>
+{% include "core/student/_skills.html" %}
+<div class="stats">
+  <div class="stat"><b>{{ latest_display }}</b>latest result</div>
+  <div class="stat"><b>{{ change_display }}</b>change since first homework</div>
+  <div class="stat"><b>{{ right }}/{{ total }}</b>correct answers in all</div>
+</div>
+{% if not points %}
+  <div class="empty">Your {{ skill_name|lower }} results will appear here after your first homework. <a href="{% url 'student_homework' %}">Go to my homework →</a></div>
+{% else %}
+<div class="split prog-split">
+<section>
+  <h3>Correct answers over time</h3>
+  <p class="mute small">Your first try at each homework, in percent.</p>
+  {{ points|json_script:"pts" }}
+  <div class="fig" data-chart="pts" data-series="overall" data-percent="1"></div>
+</section>
+<aside>
+  <h3>By question type, weakest first</h3>
+  {% if weakest %}<p class="note"><b>Work on this first:</b> {{ weakest.name }} ({{ weakest.right }} of {{ weakest.total }} correct).</p>{% endif %}
+  {% include "core/_types.html" with types=types %}
+</aside>
+</div>
+<h3 style="margin-top:28px">All my {{ skill_name|lower }} homework</h3>
+{% for a in attempts %}<p style="margin:6px 0"><a href="{{ a.get_absolute_url }}">{{ a.task.short_label }} {{ a.task.title }}</a> <span class="small mute">· {{ a.submitted_at|date:"j M" }}{% if a.is_rewrite %} · practice{% endif %}</span> · {{ a.overall_display }}</p>{% endfor %}
+{% endif %}
+{% endblock %}

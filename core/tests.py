@@ -1,13 +1,15 @@
 """Run with:  python manage.py test"""
 import datetime as dt
+import tempfile
 from decimal import Decimal
 from unittest import mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from . import ai
-from .models import ClassGroup, Submission, Task, User, ielts_round
+from . import ai, quiz
+from .models import ClassGroup, QuizAttempt, Submission, Task, User, ielts_round
 
 FAKE = {
     "task_achievement_or_response": {"band": 6.5, "comment": "Clear position."},
@@ -403,7 +405,7 @@ class HomeworkByGroupTests(TestCase):
         r = self.client.get(url)
         self.assertContains(r, "New homework for MULTI1")
         types = [k for k, _ in r.context["form"].fields["task_type"].choices]
-        self.assertEqual(types, [3, 4, 5])
+        self.assertEqual(types, [3, 4, 5, 7, 8])
         self.assertEqual(r.context["form"].initial["task_type"], 4)
         self.assertEqual(r.context["form"].initial["number"], 2)
         r = self.client.post(url, {"task_type": 3, "number": 1, "title": "Birthday", "question": "Write to a friend",
@@ -920,3 +922,186 @@ class ComingSoonTests(TestCase):
         self.assertNotContains(r, "Coming soon")
         self.client.post(self.url, {"essay": "Dear friend, thank you for your email."})
         self.assertEqual(Submission.objects.count(), 1)
+
+
+QUIZ = """1.
+Type: Requests
+Script: Can you give me some SECRETSCRIPT money?
+A) Thanks.
+B) I am afraid I can’t.
+C) No, I will.
+Answer: B
+Why: SECRETWHY It is a request.
+Time: 0:34
+
+2.
+Type: Statements
+Script: Jeff is happy.
+Well, he is moving.
+A) You are, too.
+B) I do, too.
+Answer: B
+
+3. The library closes at
+Type: Notes
+Answer: 4 pm / four o'clock
+"""
+
+
+class QuizTextTests(TestCase):
+    def test_reads_questions(self):
+        qs = quiz.parse(QUIZ)
+        self.assertEqual([q["n"] for q in qs], [1, 2, 3])
+        self.assertEqual(qs[0]["time"], 34)
+        self.assertEqual(qs[1]["script"], "Jeff is happy.\nWell, he is moving.")
+        self.assertEqual([o["key"] for o in qs[0]["options"]], ["A", "B", "C"])
+
+    def test_typed_answers(self):
+        q = quiz.parse(QUIZ)[2]
+        for ok in ("4 pm", " 4 PM. ", "four o’clock"):
+            self.assertTrue(quiz.is_right(q, ok), ok)
+        for bad in ("", ".", "5 pm", "4 pm / four o'clock"):
+            self.assertFalse(quiz.is_right(q, bad), bad)
+
+    def test_shared_options_for_matching(self):
+        qs = quiz.parse("Options:\nA) home\nB) school\n\n1. Ann\nAnswer: B\n2. Bob\nAnswer: A")
+        self.assertEqual([len(q["options"]) for q in qs], [2, 2])
+
+    def test_mistakes_are_explained(self):
+        for text, part in (("1.\nA) x\nB) y", "no answer"), ("1.\nA) x\nB) y\nAnswer: D", "no such option"),
+                           ("2. q\nAnswer: x\n1. q\nAnswer: x", "Check the numbers"), ("1.\nAnswer: B", "no options"),
+                           ("hello", "before question 1"), ("1.\nA) x\nA) y\nAnswer: A", "two options A")):
+            with self.assertRaisesMessage(quiz.QuizError, part):
+                quiz.parse(text)
+
+
+class ListeningTests(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        s = override_settings(PRIVATE_MEDIA_ROOT=tmp.name)
+        s.enable()
+        self.addCleanup(s.disable)
+        # The field keeps the storage it was given at start-up, so point that one at the test folder too
+        storage = Task._meta.get_field("audio").storage
+        p = mock.patch.dict(storage.__dict__, {"_location": tmp.name, "base_location": tmp.name, "location": tmp.name})
+        p.start()
+        self.addCleanup(p.stop)
+
+        self.teacher = User.objects.create_user("t", password="pass12345!", role=User.TEACHER)
+        self.ann = User.objects.create_user("ann", password="pass12345!", first_name="Ann")
+        self.bob = User.objects.create_user("bob", password="pass12345!", first_name="Bob")
+        self.group = ClassGroup.objects.create(name="INTENSIVE", course="multilevel", teacher=self.teacher)
+        self.group.students.add(self.ann)
+        self.sound = b"ID3" + bytes(range(256)) * 4
+        self.task = Task.objects.create(task_type=7, lesson=1, number=1, title="Exercise 12", quiz_text=QUIZ,
+                                        audio=SimpleUploadedFile("ex12.mp3", self.sound))
+        self.task.groups.add(self.group)
+        self.url = reverse("task_detail", args=[self.task.pk])
+
+    def send(self, **answers):
+        return self.client.post(self.url, answers, follow=True)
+
+    def test_answer_then_see_script(self):
+        self.client.force_login(self.ann)
+        r = self.client.get(self.url)
+        self.assertContains(r, "I am afraid I can’t.")
+        for hidden in ("SECRETSCRIPT", "SECRETWHY", "four o"):
+            self.assertNotContains(r, hidden)
+        r = self.send(q1="B", q2="A", q3="4 PM")
+        self.assertContains(r, "SECRETSCRIPT")
+        a = QuizAttempt.objects.get()
+        self.assertEqual((a.score, a.total, a.is_rewrite), (2, 3, False))
+        self.send(q1="B", q2="B", q3="4 pm")
+        again = QuizAttempt.objects.first()
+        self.assertEqual((again.score, again.is_rewrite), (3, True))
+        for name in ("student_dashboard", "student_homework", "student_progress"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+        r = self.client.get(reverse("student_progress"))  # opens on listening, counts the first try only
+        self.assertEqual(r.context["skill"], "listening")
+        self.assertEqual(r.context["latest_display"], "2/3")
+        self.assertEqual(r.context["types"][0]["name"], "Statements")
+        self.assertContains(self.client.get(reverse("student_lesson", args=[1])), "2/3")
+
+    def test_correcting_the_key_corrects_scores(self):
+        a = QuizAttempt.objects.create(task=self.task, student=self.ann, answers={"2": "A"})
+        self.assertEqual(a.score, 0)
+        self.task.quiz_text = QUIZ.replace("B) I do, too.\nAnswer: B", "B) I do, too.\nAnswer: A")
+        self.task.save()
+        self.assertEqual(QuizAttempt.objects.get().score, 1)
+
+    def test_recording_is_private_and_can_be_played_in_parts(self):
+        url = reverse("task_audio", args=[self.task.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.client.force_login(self.ann)
+        self.assertEqual(self.client.get("/media/" + self.task.audio.name).status_code, 404)
+        r = self.client.get(url)
+        self.assertEqual((r.status_code, b"".join(r.streaming_content)), (200, self.sound))
+        n = len(self.sound)
+        for rng, a, b in (("bytes=0-1", 0, 1), ("bytes=1000-", 1000, n - 1), ("bytes=-5", n - 5, n - 1), ("bytes=5-99999", 5, n - 1)):
+            r = self.client.get(url, headers={"Range": rng})
+            self.assertEqual((r.status_code, b"".join(r.streaming_content)), (206, self.sound[a:b + 1]), rng)
+            self.assertEqual(r["Content-Range"], f"bytes {a}-{b}/{n}")
+            self.assertEqual(r["Content-Length"], str(b - a + 1))
+        self.assertEqual(self.client.get(url, headers={"Range": f"bytes={n}-"}).status_code, 416)
+
+    def test_no_recording_means_coming_soon(self):
+        self.task.audio = ""
+        self.task.save()
+        self.client.force_login(self.ann)
+        r = self.send(q1="B")
+        self.assertContains(r, "Coming soon")
+        self.assertEqual(QuizAttempt.objects.count(), 0)
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.get(reverse("teacher_lesson", args=[self.group.pk, 1])), "needs the recording")
+
+    def test_results_are_private(self):
+        a = QuizAttempt.objects.create(task=self.task, student=self.ann, answers={"1": "B"})
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(reverse("quiz_result", args=[a.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("quiz_results", args=[self.task.pk])).status_code, 302)
+
+    def test_teacher_pages(self):
+        writing = Task.objects.create(task_type=3, lesson=1, number=2, title="Email", question="Write")
+        writing.groups.add(self.group)
+        a = QuizAttempt.objects.create(task=self.task, student=self.ann, answers={"1": "A", "3": "4 pm"})
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("quiz_results", args=[self.task.pk]) + f"?group={self.group.pk}")
+        self.assertEqual(r.context["average"], 33)
+        self.assertEqual(r.context["questions"][0]["wrong"], {"given": "A", "n": 1})
+        r = self.client.get(self.group.get_absolute_url())
+        self.assertContains(r, a.get_absolute_url())
+        self.assertContains(r, "1/3")
+        for url in (self.url, a.get_absolute_url(), reverse("teacher_student", args=[self.ann.pk]), reverse("teacher_dashboard"),
+                    reverse("task_list") + f"?g={self.group.pk}", reverse("teacher_lesson", args=[self.group.pk, 1]),
+                    reverse("lesson_new") + f"?group={self.group.pk}&lesson=1", reverse("task_edit", args=[self.task.pk])):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertEqual(self.client.get(reverse("pending_marking")).json()["pending"], [])
+
+    def test_form_checks_questions_and_recording(self):
+        self.client.force_login(self.teacher)
+        url = reverse("task_edit", args=[self.task.pk])
+        data = {"task_type": 7, "lesson": 1, "number": 1, "title": "New", "quiz_text": QUIZ, "groups": [self.group.pk], "is_published": "on"}
+        old = self.task.audio.name
+        self.assertEqual(self.client.post(url, data).status_code, 302)  # no new file: the old recording stays
+        self.task.refresh_from_db()
+        self.assertEqual((self.task.title, self.task.audio.name), ("New", old))
+        r = self.client.post(url, {**data, "quiz_text": "1.\nA) x\nB) y"})
+        self.assertContains(r, "Question 1 has no answer")
+        r = self.client.post(url, {**data, "audio": SimpleUploadedFile("x.mp3", b"<html>not a sound")})
+        self.assertContains(r, "not an MP3 or M4A")
+        self.assertEqual(self.client.post(url, {**data, "audio": SimpleUploadedFile("new.m4a", b"\0\0\0\x20ftypM4A ")}).status_code, 302)
+        r = self.client.get(reverse("task_new") + f"?group={self.group.pk}&lesson=1&type=7")
+        self.assertEqual((r.context["form"]["number"].value(), r.context["form"]["task_type"].value()), (2, 7))
+
+    def test_reading_needs_no_recording(self):
+        t = Task.objects.create(task_type=8, lesson=2, number=1, title="Night train", article="The train left.",
+                                quiz_text="1. The train left.\nA) True\nB) False\nAnswer: A")
+        t.groups.add(self.group)
+        self.client.force_login(self.ann)
+        self.url = reverse("task_detail", args=[t.pk])
+        self.assertContains(self.client.get(self.url), "The train left.")
+        self.assertContains(self.send(q1="A"), "✓ Correct")

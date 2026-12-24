@@ -1,0 +1,65 @@
+{% extends "core/base.html" %}
+{% block title %}{{ task.short_label }} {{ task.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% if user.is_teacher %}{% url 'task_list' %}{% elif task.lesson %}{% url 'student_lesson' task.lesson %}{% else %}{% url 'student_homework' %}{% endif %}">← {% if task.lesson and not user.is_teacher %}Lesson {{ task.lesson }}{% else %}Back{% endif %}</a></p>
+<h2><span class="tag">{{ task.short_label }}</span> {{ task.title }}</h2>
+<p class="mute small">{% if task.lesson %}Lesson {{ task.lesson }}{% if task.lesson_title %}: {{ task.lesson_title }}{% endif %} · {% endif %}{% if task.coming_soon %}Coming soon{% else %}{% if task.is_listening %}Listening{% else %}Reading{% endif %} · {{ task.quiz|length }} question{{ task.quiz|length|pluralize }}{% endif %}{% if task.due_date %} · due {{ task.due_date|date:"j F" }}{% endif %}</p>
+{% if siblings|length > 1 %}
+<nav class="lesson-nav" aria-label="Tasks in this lesson">{% for t in siblings %}<a href="{% url 'task_detail' t.pk %}" class="{% if t.pk == task.pk %}on{% endif %}{% if t.pk in done_ids %} done{% endif %}" title="{{ t.title }}">{{ t.number }}{% if t.pk in done_ids %} ✓{% endif %}</a>{% endfor %}</nav>
+{% endif %}
+
+{% if user.is_teacher %}
+<p class="note">This is the teacher's view, with the answers and script. Students see them only after they send their answers.
+  <a href="{% url 'quiz_results' task.pk %}">Results</a> · <a href="{% url 'task_edit' task.pk %}">Edit</a>
+  {% if task.is_listening and not task.audio %}<br><b>No recording yet,</b> so students see “Coming soon”. <a href="{% url 'task_edit' task.pk %}">Add the recording</a> to open it.{% elif not task.quiz %}<br><b>No questions yet,</b> so students see “Coming soon”.{% endif %}</p>
+{% elif task.coming_soon %}
+<div class="empty"><b>Coming soon</b><br>Your teacher hasn't added this homework yet. Check back later.</div>
+{% endif %}
+
+{% if user.is_teacher or not task.coming_soon %}
+{% if mine %}
+<div class="progline"><b>You've done this one.</b> First try: <a href="{% url 'quiz_result' mine.0.pk %}">{{ mine.0.overall_display }}</a>{% if mine|length > 1 %} · latest: {% with l=mine|last %}<a href="{% url 'quiz_result' l.pk %}">{{ l.overall_display }}</a>{% endwith %}{% endif %}. You can do it again for practice. Your first try is the one that counts for your progress.</div>
+{% endif %}
+{% if task.question.strip or task.is_listening %}<div class="task-q">{{ task.question.strip|default:"Listen and choose the best answer. In the exam you hear everything twice." }}</div>{% endif %}
+{% if task.image %}<img class="task-img" src="{{ task.image.url }}" alt="Picture for this task">{% endif %}
+{% if task.audio and task.is_listening %}{% include "core/_player.html" %}{% endif %}
+
+<div class="{% if task.article %}split{% endif %} quiz-split">
+{% if task.article %}<section class="passage"><h3>{% if task.is_listening %}Text{% else %}Read the text{% endif %}</h3><div class="essay">{{ task.article }}</div></section>{% endif %}
+<section>
+<form method="post" id="quiz-form" class="quiz" data-key="quiz-{{ task.pk }}-{{ user.pk }}">{% csrf_token %}
+  {% if not user.is_teacher %}<div class="ans"><span><b id="qn">0</b> of {{ task.quiz|length }} answered</span><span class="prog"><i id="qbar" style="width:0"></i></span></div>{% endif %}
+  {% for q in task.quiz %}
+  <fieldset class="qcard"><legend><span class="qnum">{{ q.n }}</span>{% if q.text %}<span class="qtext">{{ q.text }}</span>{% else %}<span class="sr">Question {{ q.n }}</span>{% endif %}</legend>
+    {% if q.options %}<div class="opts">{% for o in q.options %}<label class="pick{% if user.is_teacher and o.key == q.answer %} is-answer{% endif %}"><input type="radio" name="q{{ q.n }}" value="{{ o.key }}"{% if user.is_teacher %} disabled{% endif %}><b>{{ o.key }}</b><span>{{ o.text }}</span></label>{% endfor %}</div>
+    {% elif user.is_teacher %}<p class="up">{{ q.answer }}</p>
+    {% else %}<input type="text" name="q{{ q.n }}" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Answer {{ q.n }}">{% endif %}
+    {% if user.is_teacher %}<div class="after">{% if q.script %}<p class="script">{{ q.script }}</p>{% endif %}{% if q.why %}<p class="small">{{ q.why }}</p>{% endif %}<span class="tag">{{ q.type }}</span></div>{% endif %}
+  </fieldset>
+  {% endfor %}
+  {% if not user.is_teacher %}<button id="qsend">Check my answers</button>{% endif %}
+</form>
+</section>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if not user.is_teacher %}<script>
+(function(){
+  const f=document.getElementById('quiz-form'); if(!f) return;
+  const KEY=f.dataset.key, total=f.querySelectorAll('fieldset').length, btn=document.getElementById('qsend');
+  const read=()=>{const o={};new FormData(f).forEach((v,k)=>{if(k!=='csrfmiddlewaretoken'&&v.trim())o[k]=v});return o};
+  // Answers stay on this device until they are sent, so a reload loses nothing
+  try{const old=JSON.parse(localStorage.getItem(KEY)||'{}');
+    f.querySelectorAll('input:not([type=hidden])').forEach(i=>{const v=old[i.name];if(v)i.type==='radio'?i.checked=i.value===v:i.value=v})}catch(e){}
+  const upd=()=>{const n=Object.keys(read()).length;document.getElementById('qn').textContent=n;document.getElementById('qbar').style.width=100*n/total+'%';return n};
+  f.addEventListener('input',()=>{upd();try{localStorage.setItem(KEY,JSON.stringify(read()))}catch(e){}});
+  upd();
+  f.addEventListener('submit',e=>{
+    const left=total-upd();
+    if(btn.disabled||(left&&!confirm(left+' question'+(left>1?'s have':' has')+' no answer. Send anyway?'))){e.preventDefault();return}
+    try{localStorage.removeItem(KEY)}catch(e){} btn.disabled=true;btn.textContent='Checking…'});
+  addEventListener('pageshow',e=>{if(e.persisted){btn.disabled=false;btn.textContent='Check my answers'}});
+})();
+</script>{% endif %}
+{% endblock %}

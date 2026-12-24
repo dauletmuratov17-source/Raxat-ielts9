@@ -11,9 +11,9 @@
           {% elif not r.first %}<span class="tag wait">To do</span>
           {% elif r.latest.status == 'pending' %}Being marked…
           {% elif r.latest.status == 'failed' %}With your teacher
-          {% else %}Marked{% if r.count > 1 %} · rewrite sent{% endif %}{% endif %}
+          {% else %}Marked{% if r.count > 1 %} · {% if r.task.is_quiz %}done again{% else %}rewrite sent{% endif %}{% endif %}{% endif %}
         </td>
-        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{% url 'submission_detail' r.first.pk %}"><span class="cell" style="{{ r.first.percent|shade }}">{{ r.first.overall_display }}</span></a>{% else %}–{% endif %}</td>
+        <td class="num">{% if r.first and r.first.overall is not None %}<a href="{{ r.first.get_absolute_url }}"><span class="cell" style="{{ r.first.percent|shade }}">{{ r.first.overall_display }}</span></a>{% else %}–{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

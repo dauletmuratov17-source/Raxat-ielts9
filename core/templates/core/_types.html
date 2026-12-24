@@ -1,0 +1,1 @@
+{% for t in types %}<div class="bar b"><span>{{ t.name }}</span><div><i style="width:{{ t.pct }}%"></i></div><b>{{ t.pct }}%</b></div>{% empty %}<p class="mute small">Nothing yet.</p>{% endfor %}

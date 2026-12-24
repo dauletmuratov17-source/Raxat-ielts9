@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}{% load ielts %}
+{% block title %}Results: {{ task.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% if group and task.lesson %}{% url 'teacher_lesson' group.pk task.lesson %}{% else %}{% url 'task_list' %}{% endif %}">← {% if group and task.lesson %}Lesson {{ task.lesson }}{% else %}Homework{% endif %}</a></p>
+<h2><span class="tag">{{ task.short_label }}</span> {{ task.title }}</h2>
+<p class="mute small">{{ task.kind.label }}{% if group %} · {{ group.name }}{% else %}{% for g in groups %} · {{ g.name }}{% endfor %}{% endif %} · <a href="{% url 'task_detail' task.pk %}">Questions and script</a> · <a href="{% url 'task_edit' task.pk %}{% if group %}?g={{ group.pk }}{% endif %}">Edit</a></p>
+<div class="stats">
+  <div class="stat"><b>{{ rows|length }}/{{ n_students }}</b>students done</div>
+  <div class="stat"><b>{% if average is not None %}{{ average }}%{% else %}–{% endif %}</b>average first try</div>
+</div>
+{% if rows %}
+<div class="split">
+<section>
+  <h3>Question by question</h3>
+  <p class="mute small">Correct answers on the first try. Red ones are worth explaining in the next lesson.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>No.</th><th>Question</th><th class="num">Correct</th><th>Most common mistake</th></tr></thead>
+  <tbody>{% for x in questions %}<tr><td>{{ x.q.n }}</td><td>{{ x.q.text|default:x.q.script|linebreaksbr }}<div class="small mute">{{ x.q.type }}</div></td>
+    <td class="num"><b class="{% if x.pct < 50 %}down{% endif %}">{{ x.right }}/{{ x.total }}</b></td>
+    <td class="small">{% if x.wrong %}{{ x.wrong.given }} ({{ x.wrong.n }}), answer {{ x.q.answer }}{% else %}–{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<aside>
+  <h3>By question type, weakest first</h3>
+  {% include "core/_types.html" with types=types %}
+  <h3 style="margin-top:26px">Students, lowest first</h3>
+  <table class="plain"><thead><tr><th>Student</th><th class="num">First try</th><th class="num">Latest</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td><a href="{% url 'teacher_student' r.student.pk %}">{{ r.student.display_name }}</a></td>
+    <td class="num"><a href="{{ r.first.get_absolute_url }}">{{ r.first.overall_display }}</a></td>
+    <td class="num">{% if r.count > 1 %}<a href="{{ r.latest.get_absolute_url }}">{{ r.latest.overall_display }}</a>{% else %}–{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+</aside>
+</div>
+{% else %}<div class="empty">No answers yet.</div>{% endif %}
+{% if missing %}<h3 style="margin-top:26px">Not done yet</h3><p>{% for s in missing %}<span class="chip miss">{{ s.display_name }}</span>{% endfor %}</p>{% endif %}
+{% endblock %}

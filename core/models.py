@@ -1,3 +1,4 @@
+import hashlib
 import re
 import math
 import secrets
@@ -5,10 +6,18 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 from django.urls import reverse
+from django.utils.functional import cached_property
 
+from . import quiz
 from . import schemes as sch
+
+
+def private_storage():
+    """Recordings: never served by address, only through the task_audio page, which checks who is asking."""
+    return FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT)
 
 CRITERIA = [
     ("ta", "Task Achievement / Response"),
@@ -134,6 +143,8 @@ class Task(models.Model):
     question = models.TextField(help_text="The exam question exactly as students should see it.")
     image = models.ImageField(upload_to="task_images/", blank=True, help_text="Chart, graph, map or diagram for Task 1.")
     article = models.TextField(blank=True, help_text="The homework article students read before writing.")
+    audio = models.FileField("Recording", upload_to="audio/", storage=private_storage, blank=True)
+    quiz_text = models.TextField("Questions and answers", blank=True)
     target_language = models.TextField(blank=True, help_text="Words and structures from the article you want students to use, one per line.")
     groups = models.ManyToManyField(ClassGroup, related_name="tasks", blank=True)
     due_date = models.DateField(null=True, blank=True)
@@ -149,7 +160,30 @@ class Task(models.Model):
     @property
     def coming_soon(self):
         """An empty slot: students see it, but there is nothing to answer yet."""
+        if self.is_quiz:
+            return not self.quiz or (self.is_listening and not self.audio)
         return not (self.question.strip() or self.image or self.article.strip())
+
+    @property
+    def is_quiz(self):
+        return self.task_type in sch.QUIZ_KINDS
+
+    @property
+    def is_listening(self):
+        return self.task_type == sch.LISTENING
+
+    @cached_property
+    def quiz(self):
+        """The questions of a listening or reading task."""
+        return quiz.questions_or_empty(self.quiz_text) if self.is_quiz else []
+
+    @property
+    def audio_url(self):
+        """A new address for every new recording, so phones never play an old one."""
+        if not self.audio:
+            return ""
+        version = hashlib.sha1(self.audio.name.encode()).hexdigest()[:8]
+        return f"{reverse('task_audio', args=[self.pk])}?v={version}"
 
     @property
     def focus_info(self):
@@ -157,7 +191,7 @@ class Task(models.Model):
 
     @property
     def is_part(self):
-        return self.focus != "full"
+        return self.focus != "full" and not self.is_quiz
 
     @property
     def kind(self):
@@ -179,7 +213,9 @@ class Task(models.Model):
 
     @property
     def minutes(self):
-        """Suggested writing time for the timer."""
+        """Suggested time: for the writing timer, or for all the questions."""
+        if self.is_quiz:
+            return max(5, len(self.quiz) if self.is_listening else 2 * len(self.quiz))
         if self.is_part:
             return {"intro_overview": 10, "intro": 8, "body": 12}.get(self.focus, 10)
         return {1: 20, 2: 40, 3: 15, 4: 20, 5: 40, 6: 30}.get(self.task_type, 30)
@@ -321,6 +357,57 @@ class Submission(models.Model):
     @property
     def is_overridden(self):
         return any(getattr(self, f"t_{k}") is not None for k in self.crit_keys)
+
+
+class QuizAttempt(models.Model):
+    """One try at a listening or reading task. The score always follows the task's current answer key.
+
+    It has the same properties as a Submission where homework lists and registers need them.
+    """
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attempts")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="quiz_attempts")
+    answers = models.JSONField(default=dict, blank=True)  # question number -> letter or typed answer
+    is_rewrite = models.BooleanField("Tried again", default=False)  # only first tries count for progress
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    status = Submission.MARKED
+    cefr = ""
+
+    class Meta:
+        ordering = ["-submitted_at"]
+
+    def __str__(self):
+        return f"{self.student} – {self.task.short_label}"
+
+    def get_absolute_url(self):
+        return reverse("quiz_result", args=[self.pk])
+
+    def get_status_display(self):
+        return "Marked"
+
+    @cached_property
+    def rows(self):
+        return quiz.check(self.task.quiz, self.answers)
+
+    @property
+    def score(self):
+        return sum(r["ok"] for r in self.rows)
+
+    @property
+    def total(self):
+        return len(self.rows)
+
+    @property
+    def overall(self):
+        return self.score if self.total else None
+
+    @property
+    def percent(self):
+        return round(100 * self.score / self.total) if self.total else None
+
+    @property
+    def overall_display(self):
+        return f"{self.score}/{self.total}" if self.total else "–"
 
 
 class Draft(models.Model):

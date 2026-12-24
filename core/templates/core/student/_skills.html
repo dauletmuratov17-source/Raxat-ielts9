@@ -1,0 +1,1 @@
+{% if skills|length > 1 %}<nav class="skills" aria-label="Skill">{% for k, name in skills %}<a href="?skill={{ k }}" class="{% if k == skill %}on{% endif %}"{% if k == skill %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>{% endif %}

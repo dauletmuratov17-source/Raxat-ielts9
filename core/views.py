@@ -15,10 +15,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import ai, insights, schemes
+from . import ai, insights, quiz, schemes
 from .forms import (AddStudentForm, GroupForm, JoinGroupForm, LessonForm, LessonTaskFormSet, SetPasswordForm,
                     OverrideForm, StudentSignupForm, SubmissionForm, TaskForm)
-from .models import CRIT_KEYS, ClassGroup, Draft, Submission, Task, User
+from .models import CRIT_KEYS, ClassGroup, Draft, QuizAttempt, Submission, Task, User
 
 
 # ---------------------------------------------------------------- helpers
@@ -104,12 +104,12 @@ def build_register(students, tasks, subs):
     for s in sorted(subs, key=lambda s: s.submitted_at):
         bucket = rewrite if s.is_rewrite else first
         bucket[(s.student_id, s.task_id)] = s
-    as_band = all(t.scheme_key == schemes.IELTS for t in tasks)
+    as_band = all(t.scheme_key == schemes.IELTS for t in tasks if not t.is_quiz)
 
-    def value(x):  # bands for IELTS-only groups, otherwise percentages
+    def value(x, t):  # bands for IELTS-only groups, otherwise percentages; listening and reading always percentages
         if x is None or x.overall is None:
             return None
-        return x.overall if as_band else x.percent
+        return x.overall if as_band and not t.is_quiz else x.percent
 
     rows = []
     for st in students:
@@ -117,12 +117,13 @@ def build_register(students, tasks, subs):
         for t in tasks:
             s = first.get((st.id, t.id))
             r = rewrite.get((st.id, t.id))
-            band = value(s)
-            if band is not None:
+            band = value(s, t)
+            if band is not None and not t.is_quiz:  # "Change" follows writing only
                 overalls.append(band)
-            delta = (value(r) - band) if (band is not None and value(r) is not None) else None
+            delta = (value(r, t) - band) if (band is not None and value(r, t) is not None) else None
             cells.append({"sub": s, "band": band, "text": s.overall_display if s else "",
-                          "pct": s.percent if s else None, "delta": delta, "unit": "" if as_band else "%",
+                          "pct": s.percent if s else None, "delta": delta,
+                          "unit": "" if as_band and not t.is_quiz else "%",
                           "pending": bool(s and s.status != Submission.MARKED)})
         latest = [s for s in subs if s.student_id == st.id and not s.is_rewrite and s.cefr]
         latest.sort(key=lambda s: s.submitted_at)
@@ -230,8 +231,18 @@ def submission_status(request, pk):
 
 # ---------------------------------------------------------------- student
 
+def student_attempts(user):
+    return list(user.quiz_attempts.select_related("task"))
+
+
+def attempts_for(students, tasks):
+    """Listening and reading answers of these students, to show next to their writing."""
+    ids = [t.pk for t in tasks if t.is_quiz]
+    return list(QuizAttempt.objects.filter(student__in=students, task__in=ids).select_related("task")) if ids else []
+
+
 def student_task_rows(user, tasks, subs=None):
-    subs = list(user.submissions.select_related("task")) if subs is None else subs
+    subs = list(user.submissions.select_related("task")) + student_attempts(user) if subs is None else subs
     by_task = {}
     for s in sorted(subs, key=lambda s: s.submitted_at):
         by_task.setdefault(s.task_id, []).append(s)
@@ -280,7 +291,9 @@ def student_lesson(request, lesson):
 def _student_data(user):
     """Everything the three student pages share: homework rows and marked work."""
     subs = list(user.submissions.select_related("task"))
-    task_rows = student_task_rows(user, student_tasks(user), subs)
+    attempts = student_attempts(user)
+    work = sorted(subs + attempts, key=lambda s: s.submitted_at, reverse=True)
+    task_rows = student_task_rows(user, student_tasks(user), work)
     marked = [s for s in subs if s.status == Submission.MARKED or s.overall is not None]
     points = progress_points(marked)
     firsts = [p["overall"] for p in points]
@@ -294,8 +307,10 @@ def _student_data(user):
         latest_display = ml[-1].overall_display  # Multi-level: score out of 75 and its level
         d75 = ml[-1].score75 - ml[0].score75 if len(ml) > 1 else None
         change_display = (("+" if d75 > 0 else "") + f"{d75} of 75") if d75 is not None else "–"
+    if not firsts and attempts:  # only listening or reading so far
+        latest_display, change_display = quiz_summary(attempts)
     return {
-        "subs": subs, "task_rows": task_rows, "marked": marked, "points": points,
+        "work": work, "attempts": attempts, "subs": subs, "task_rows": task_rows, "marked": marked, "points": points,
         "fmt": fmt, "as_band": as_band,
         "latest_display": latest_display,
         "change_display": change_display,
@@ -303,6 +318,15 @@ def _student_data(user):
         "ready": sum(1 for r in task_rows if not r["task"].coming_soon),
         "groups": user.class_groups.all(),
     }
+
+
+def quiz_summary(attempts):
+    """Latest result, and the change in percentage points since the first one, over first tries."""
+    firsts = sorted((a for a in attempts if not a.is_rewrite and a.total), key=lambda a: a.submitted_at)
+    if not firsts:
+        return "–", "–"
+    change = firsts[-1].percent - firsts[0].percent
+    return firsts[-1].overall_display, (f"{change:+d}%" if change else "0%") if len(firsts) > 1 else "–"
 
 
 @login_required
@@ -336,7 +360,7 @@ def student_dashboard(request):
         "todo_count": len(todo),
         "last_marked": last_marked,
         "fix": insights.fix_first(last_marked) if last_marked else [],
-        "recent": d["subs"][:5],
+        "recent": d["work"][:5],
     })
 
 
@@ -360,6 +384,24 @@ def student_progress(request):
     if user.is_teacher:
         return redirect("teacher_dashboard")
     d = _student_data(user)
+    skills = [("writing", "Writing")]
+    for kind, name in ((schemes.LISTENING, "Listening"), (schemes.READING, "Reading")):
+        if any(r["task"].task_type == kind and not r["task"].coming_soon for r in d["task_rows"]) \
+                or any(a.task.task_type == kind for a in d["attempts"]):
+            skills.append((schemes.KINDS[kind]["skill"], name))
+    skill = request.GET.get("skill", "")
+    if skill not in dict(skills):  # open on something that has results
+        skill = d["attempts"][0].task.kind["skill"] if d["attempts"] and not d["points"] else "writing"
+    if skill != "writing":
+        mine = [a for a in d["attempts"] if a.task.kind["skill"] == skill]
+        latest, change = quiz_summary(mine)
+        types = quiz.type_scores(mine)
+        return render(request, "core/student/quiz_progress.html", {
+            "skills": skills, "skill": skill, "skill_name": dict(skills)[skill], "attempts": mine,
+            "latest_display": latest, "change_display": change, "points": quiz.points(mine), "types": types,
+            "right": sum(t["right"] for t in types), "total": sum(t["total"] for t in types),
+            "weakest": next((t for t in types if t["total"] >= 3 and t["pct"] < 80), None),
+        })
     marked, points, fmt = d["marked"], d["points"], d["fmt"]
     firsts_subs = [s for s in marked if not s.is_rewrite]
     names = chart_names(firsts_subs)
@@ -372,6 +414,7 @@ def student_progress(request):
                               "first": fmt(a[k]), "latest": fmt(b[k]),
                               "diff": diff, "diff_display": ("+" if diff > 0 else "") + fmt(diff)})
     return render(request, "core/student/progress.html", {
+        "skills": skills, "skill": skill,
         "latest_display": d["latest_display"], "change_display": d["change_display"],
         "marked_count": len(points),
         "rewrites": sum(1 for s in marked if s.is_rewrite),
@@ -392,7 +435,7 @@ def save_draft(request, pk):
     if user.is_teacher:
         return JsonResponse({"ok": False}, status=403)
     task = get_object_or_404(student_tasks(user), pk=pk)
-    if task.coming_soon:
+    if task.coming_soon or task.is_quiz:
         return JsonResponse({"ok": False}, status=403)
     text = request.POST.get("text", "")[:30000]
     if text.strip():
@@ -411,6 +454,9 @@ def task_detail(request, pk):
         task = get_object_or_404(Task, pk=pk)
     else:
         task = get_object_or_404(student_tasks(user), pk=pk)
+    if task.is_quiz:
+        from . import quiz_views
+        return quiz_views.take(request, task)
     mine = Submission.objects.filter(task=task, student=user).order_by("submitted_at") if not user.is_teacher else []
     has_first = any(not s.is_rewrite for s in mine)
 
@@ -443,7 +489,8 @@ def task_detail(request, pk):
         pool = (teacher_tasks(user).filter(groups__in=task.groups.all()) if user.is_teacher else student_tasks(user))
         siblings = list(pool.filter(lesson=task.lesson).distinct().order_by("number"))
         if not user.is_teacher:
-            done_ids = set(user.submissions.filter(task__in=siblings).values_list("task_id", flat=True))
+            from . import quiz_views
+            done_ids = quiz_views.sent_ids(user, siblings)
     last_marked = next((x for x in reversed(list(mine)) if x.overall is not None), None) if mine else None
     return render(request, "core/student/task_detail.html", {
         "rewriting": bool(request.GET.get("rewrite")) or (has_first and last_marked is not None),
@@ -644,7 +691,9 @@ def teacher_group(request, pk):
     students = list(group.students.order_by("first_name", "last_name", "username"))
     tasks = list(group.tasks.all())
     subs = list(Submission.objects.filter(student__in=students, task__in=tasks).select_related("task"))
-    rows = build_register(students, tasks, subs)
+    attempts = attempts_for(students, tasks)
+    work = subs + attempts
+    rows = build_register(students, tasks, work)
     for r in rows:
         for c in r["cells"]:
             c["style"] = band_style(c["pct"])
@@ -671,15 +720,26 @@ def teacher_group(request, pk):
                 shown = f"{avg:.0f}%"
             crit.append({"name": names[k], "count": shown, "pct": round(avg), "v": avg})
     crit.sort(key=lambda c: c["v"])
-    missing = missing_work(request, students, tasks, subs)
+    missing = missing_work(request, students, tasks, work)
     join_url = request.build_absolute_uri(f"/signup/?code={group.join_code}")
     return render(request, "core/teacher/group.html", {
         "group": group, "rows": rows, "tasks": tasks, "task_avgs": task_avgs,
+        "quiz_types": quiz.type_scores(attempts), "quiz_tasks": quiz_averages(tasks, attempts),
         "crit": crit, "errors": error_counts(firsts), "join_url": join_url,
         "radar": insights.group_radar(firsts), "missing": missing,
         "is_percent": not as_band, "scheme_names": sorted({s.task.scheme["name"] for s in firsts}),
         "rename_form": GroupForm(instance=group), "add_form": add_form, "students": students,
     })
+
+
+def quiz_averages(tasks, attempts):
+    """The group's average first try for each listening or reading task."""
+    out = []
+    for t in tasks:
+        vals = [a.percent for a in attempts if a.task_id == t.pk and not a.is_rewrite and a.total]
+        if vals:
+            out.append({"task": t, "n": len(vals), "pct": round(sum(vals) / len(vals))})
+    return out
 
 
 @teacher_required
@@ -704,7 +764,9 @@ def teacher_student(request, pk):
         return redirect("teacher_student", pk=pk)
     subs = list(student.submissions.select_related("task"))
     marked = [s for s in subs if s.overall is not None]
+    attempts = student_attempts(student)
     return render(request, "core/teacher/student.html", {
+        "attempts": attempts, "quiz_types": quiz.type_scores(attempts), "quiz_points": quiz.points(attempts),
         "student": student, "subs": subs, "points": progress_points(marked),
         "chart_names_json": json.dumps(chart_names([s for s in marked if not s.is_rewrite])),
         "is_percent": not all(s.is_ielts for s in marked),
@@ -766,6 +828,7 @@ def task_list(request):
         tasks = list(current.tasks.all())
         students = list(current.students.all())
         subs = list(Submission.objects.filter(task__in=tasks, student__in=students).only("task_id", "student_id"))
+        subs += attempts_for(students, tasks)
         sent = {(x.student_id, x.task_id) for x in subs}
         lessons, others = {}, []
         for t in tasks:
@@ -808,7 +871,7 @@ def teacher_lesson(request, group_pk, lesson):
         messages.success(request, f"Lesson {lesson} removed from {group.name}.")
         return redirect(homework_url(group.pk))
     students = list(group.students.order_by("first_name", "last_name", "username"))
-    subs = list(Submission.objects.filter(task__in=tasks, student__in=students))
+    subs = list(Submission.objects.filter(task__in=tasks, student__in=students)) + attempts_for(students, tasks)
     sent = {(x.student_id, x.task_id) for x in subs}
     for t in tasks:
         t.n_done = sum(1 for st in students if (st.pk, t.pk) in sent)
@@ -885,7 +948,9 @@ def lesson_new(request):
         existing = pool.filter(lesson=int(lesson_no)).order_by("number").first()
         initial["lesson"] = int(lesson_no)
         if existing:
-            initial.update(lesson_title=existing.lesson_title, task_type=existing.task_type, focus=existing.focus,
+            if not existing.is_quiz:
+                initial.update(task_type=existing.task_type, focus=existing.focus)
+            initial.update(lesson_title=existing.lesson_title,
                            due_date=existing.due_date, groups=[g.pk for g in existing.groups.all()],
                            is_published=existing.is_published)
     else:
@@ -940,7 +1005,15 @@ def task_edit(request, pk=None):
     next_numbers = {k: n + 1 for k, n in teacher_tasks(user).order_by().values_list("task_type")
                     .annotate(n=Max("number"))}
     if task is None:
+        kind, lesson = request.GET.get("type", ""), request.GET.get("lesson", "")
+        if kind.isdigit() and int(kind) in schemes.KINDS:
+            initial["task_type"] = int(kind)
         initial["number"] = next_numbers.get(initial.get("task_type", Task.TASK2), 1)
+        if for_group and lesson.isdigit():  # one more task in a lesson that is already there
+            others = list(for_group.tasks.filter(lesson=int(lesson)).order_by("number"))
+            initial["lesson"] = int(lesson)
+            if others:
+                initial.update(number=others[-1].number + 1, lesson_title=others[0].lesson_title, due_date=others[0].due_date)
     form = TaskForm(request.POST or None, request.FILES or None, instance=task, teacher=user,
                     initial=initial, for_group=for_group)
     if request.method == "POST" and form.is_valid():
@@ -952,6 +1025,7 @@ def task_edit(request, pk=None):
             back = str(first.pk) if first else "none"
         return redirect(homework_url(back))
     return render(request, "core/teacher/task_form.html", {
+        "quiz_kinds": list(schemes.QUIZ_KINDS), "has_attempts": bool(task) and task.attempts.exists(),
         "form": form, "task": task, "for_group": for_group, "back": request.GET.get("g", ""),
         "next_numbers_json": json.dumps({str(k): v for k, v in next_numbers.items()}),
     })

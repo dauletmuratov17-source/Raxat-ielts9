@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import records, views
+from . import quiz_views, records, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -19,6 +19,8 @@ urlpatterns = [
     path("my/lessons/<int:lesson>/", views.student_lesson, name="student_lesson"),
     path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
     path("tasks/<int:pk>/draft/", views.save_draft, name="save_draft"),
+    path("tasks/<int:pk>/audio/", quiz_views.task_audio, name="task_audio"),
+    path("answers/<int:pk>/", quiz_views.quiz_result, name="quiz_result"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission_detail"),
     path("submissions/<int:pk>/status/", views.submission_status, name="submission_status"),
 
@@ -38,6 +40,7 @@ urlpatterns = [
     path("teacher/tasks/lesson/new/", views.lesson_new, name="lesson_new"),
     path("teacher/groups/<int:group_pk>/lessons/<int:lesson>/", views.teacher_lesson, name="teacher_lesson"),
     path("teacher/tasks/<int:pk>/edit/", views.task_edit, name="task_edit"),
+    path("teacher/tasks/<int:pk>/results/", quiz_views.quiz_results, name="quiz_results"),
     path("teacher/tasks/<int:pk>/delete/", views.task_delete, name="task_delete"),
     path("teacher/submissions/", views.submission_list, name="submission_list"),
     path("teacher/submissions/<int:pk>/remark/", views.remark, name="remark"),

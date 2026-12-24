@@ -4,8 +4,10 @@
 <p class="small"><a href="{% url 'task_list' %}?g={{ group.pk }}">← {{ group.name }} homework</a></p>
 <div class="hw-head">
   <div><h2>Lesson {{ lesson }}{% if title %}: {{ title }}{% endif %}</h2>
-    <p class="small mute" style="margin:0">{{ group.name }} · {{ tasks|length }} task{{ tasks|length|pluralize }}{% if not tasks.0.coming_soon %} · {{ tasks.0.kind.label|cut:" (graph, chart, map, process)" }}{% if tasks.0.is_part %} · {{ tasks.0.focus_info.short }}{% endif %}{% endif %}</p></div>
-  <a class="btn" href="{% url 'lesson_new' %}?group={{ group.pk }}&lesson={{ lesson }}">+ Add tasks to this lesson</a>
+    <p class="small mute" style="margin:0">{{ group.name }} · {{ tasks|length }} task{{ tasks|length|pluralize }}{% if not tasks.0.coming_soon %} · {{ tasks.0.kind.label|cut:" (graph, chart, map, process)"|cut:" (recording and questions, marked at once)"|cut:" (text and questions, marked at once)" }}{% if tasks.0.is_part %} · {{ tasks.0.focus_info.short }}{% endif %}{% endif %}</p></div>
+  <a class="btn" href="{% url 'lesson_new' %}?group={{ group.pk }}&lesson={{ lesson }}">+ Add writing tasks</a>
+  <a class="btn ghost" href="{% url 'task_new' %}?group={{ group.pk }}&lesson={{ lesson }}&type=7">+ Add listening</a>
+  <a class="btn ghost" href="{% url 'task_new' %}?group={{ group.pk }}&lesson={{ lesson }}&type=8">+ Add reading</a>
 </div>
 
 {% for m in missing %}{% if m.waiting %}
@@ -20,8 +22,8 @@
     <td><span class="tag">{{ t.short_label }}</span></td>
     <td><a href="{% url 'task_detail' t.pk %}">{{ t.title }}</a>{% if t.image %} <span class="small mute">· picture</span>{% endif %}{% if t.other_groups %}<div class="small mute">also: {% for g in t.other_groups %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
     <td class="small">{{ t.due_date|date:"d M"|default:"–" }}</td>
-    <td class="small">{% if t.is_published %}{% if t.coming_soon %}Coming soon{% else %}Yes{% endif %}{% else %}<span class="down">Hidden</span>{% endif %}</td>
-    <td class="num"><a href="{% url 'submission_list' %}?task={{ t.pk }}&group={{ group.pk }}">{{ t.n_done }}/{{ n_students }}</a></td>
+    <td class="small">{% if t.is_published %}{% if t.coming_soon %}Coming soon{% if t.is_listening and t.quiz %}<br><b class="down">needs the recording</b>{% endif %}{% else %}Yes{% endif %}{% else %}<span class="down">Hidden</span>{% endif %}</td>
+    <td class="num"><a href="{% if t.is_quiz %}{% url 'quiz_results' t.pk %}?group={{ group.pk }}{% else %}{% url 'submission_list' %}?task={{ t.pk }}&group={{ group.pk }}{% endif %}">{{ t.n_done }}/{{ n_students }}</a></td>
     <td class="acts"><a href="{% url 'task_edit' t.pk %}?g={{ group.pk }}">Edit</a></td>
   </tr>{% endfor %}</tbody>
 </table></div>

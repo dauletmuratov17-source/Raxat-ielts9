@@ -33,14 +33,14 @@
   {% with u=request.resolver_match.url_name %}<nav>
     {% if user.is_teacher %}
       <a href="{% url 'teacher_dashboard' %}" class="{% if u == 'teacher_dashboard' or u == 'teacher_group' or u == 'teacher_student' %}on{% endif %}">Overview</a>
-      <a href="{% url 'task_list' %}" class="{% if u == 'task_list' or u == 'task_new' or u == 'task_edit' or u == 'lesson_new' or u == 'teacher_lesson' %}on{% endif %}">Homework</a>
+      <a href="{% url 'task_list' %}" class="{% if u == 'task_list' or u == 'task_new' or u == 'task_edit' or u == 'lesson_new' or u == 'teacher_lesson' or u == 'quiz_results' or u == 'quiz_result' %}on{% endif %}">Homework</a>
       <a href="{% url 'submission_list' %}" class="{% if u == 'submission_list' or u == 'submission_detail' %}on{% endif %}">Submissions</a>
       <a href="{% url 'register' %}" class="{% if u == 'register' or u == 'group_attendance' %}on{% endif %}">Attendance</a>
       <a href="{% url 'fees_overview' %}" class="{% if u == 'fees_overview' or u == 'group_fees' or u == 'import_excel' %}on{% endif %}">Fees</a>
       <a href="{% url 'admin:index' %}">Admin</a>
     {% else %}
       <a href="{% url 'student_dashboard' %}" class="{% if u == 'student_dashboard' %}on{% endif %}">Home</a>
-      <a href="{% url 'student_homework' %}" class="{% if u == 'student_homework' or u == 'student_lesson' or u == 'task_detail' or u == 'submission_detail' %}on{% endif %}">Homework</a>
+      <a href="{% url 'student_homework' %}" class="{% if u == 'student_homework' or u == 'student_lesson' or u == 'task_detail' or u == 'submission_detail' or u == 'quiz_result' %}on{% endif %}">Homework</a>
       <a href="{% url 'student_progress' %}" class="{% if u == 'student_progress' %}on{% endif %}">Improvement</a>
       <a href="{% url 'student_record' %}" class="{% if u == 'student_record' %}on{% endif %}">Attendance</a>
     {% endif %}

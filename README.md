@@ -136,6 +136,12 @@ Railway (https://railway.app) also works and can be a bit cheaper for a small cl
 
 ---
 
+## Listening and reading homework
+
+Open a lesson and choose **+ Add listening** or **+ Add reading** (or change the type of an empty slot). Add an MP3 or M4A recording (listening only) and write the questions, answers and script in the box; the form shows an example. The site marks the answers at once. Students see the script after they send their answers, and the first try counts for progress. A listening task shows "Coming soon" until it has both questions and a recording.
+
+Recordings are kept in `private_media` (or the folder in `PRIVATE_MEDIA_ROOT`), which updates never touch. Only signed-in students who have the homework can play them.
+
 ## Settings you can change
 
 These are environment variables, in `.env` on your computer or under **Environment** on Render.

@@ -6,15 +6,15 @@
 <h2>Hello, {{ user.first_name|default:user.username }}</h2>
 
 {% if hero %}{% with t=hero.task %}
-<a class="hero-task" href="{% url 'task_detail' t.pk %}#essay">
+<a class="hero-task" href="{% url 'task_detail' t.pk %}{% if not t.is_quiz %}#essay{% endif %}">
   <span class="hero-k">Up next</span>
   <span class="hero-t"><span class="tag">{{ t.short_label }}</span> {{ t.title }}</span>
   {% if t.lesson_title %}<span class="small mute">Lesson {{ t.lesson }} · {{ t.lesson_title }}</span>{% endif %}
   <span class="hero-meta">
     {% if hero.left is not None %}<span class="{% if hero.left < 0 %}down{% elif hero.left <= 1 %}warn{% endif %}">{% if hero.late %}{{ hero.late }} day{{ hero.late|pluralize }} late{% elif hero.left == 0 %}Due today{% elif hero.left == 1 %}Due tomorrow{% else %}Due in {{ hero.left }} days · {{ t.due_date|date:"D j M" }}{% endif %}</span>{% else %}<span>No due date</span>{% endif %}
-    <span>{{ t.min_words }}+ words</span><span>about {{ t.minutes }} min</span>
+    <span>{% if t.is_quiz %}{% if t.is_listening %}Listening{% else %}Reading{% endif %} · {{ t.quiz|length }} questions{% else %}{{ t.min_words }}+ words{% endif %}</span><span>about {{ t.minutes }} min</span>
   </span>
-  <span class="hero-go">{% if hero.draft %}Continue your draft ({{ hero.draft_words }} words) →{% else %}Start writing →{% endif %}</span>
+  <span class="hero-go">{% if hero.draft %}Continue your draft ({{ hero.draft_words }} words) →{% elif t.is_quiz %}Start →{% else %}Start writing →{% endif %}</span>
 </a>
 {% endwith %}{% endif %}
 
@@ -82,7 +82,7 @@
 
   <h3>Recent submissions</h3>
   {% for s in recent %}
-    <p style="margin:6px 0"><a href="{% url 'submission_detail' s.pk %}">{{ s.task.short_label }} {{ s.task.title }}</a>{% if s.is_rewrite %} <span class="tag">rewrite</span>{% endif %}<br>
+    <p style="margin:6px 0"><a href="{{ s.get_absolute_url }}">{{ s.task.short_label }} {{ s.task.title }}</a>{% if s.is_rewrite %} <span class="tag">{% if s.task.is_quiz %}practice{% else %}rewrite{% endif %}</span>{% endif %}<br>
     <span class="small mute">{{ s.submitted_at|date:"d M, H:i" }} · {{ s.get_status_display }}{% if s.overall is not None %} · {{ s.overall_display }}{% endif %}</span></p>
   {% empty %}<p class="mute small">Nothing yet.</p>{% endfor %}
 

@@ -1,0 +1,32 @@
+{# The recording. Needs: task. Any element with data-seek="seconds" on the page jumps to that moment. #}
+<div class="player" id="player">
+  <audio id="aud" preload="metadata" src="{{ task.audio_url }}"></audio>
+  <button class="play" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="ico" d="M7 4l14 8-14 8z"/></svg></button>
+  <div class="track"><div class="wave" id="wave" aria-hidden="true"></div><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Place in the recording"></div>
+  <div class="pmeta"><span><b id="cur">0:00</b> / <span id="dur">–:––</span></span>
+    <span class="pbtns"><button type="button" class="ghost" id="back5">Back 5 s</button>{% if slow %}<button type="button" class="ghost" id="slow" aria-pressed="false">Slower</button>{% endif %}</span></div>
+  <p class="small down" id="aerr" role="alert" hidden>The recording didn't load. Check your internet, then tap play again.</p>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id), a=$('aud'), wave=$('wave'), seek=$('seek'), N=44;
+  for(let i=0;i<N;i++){const b=document.createElement('i');b.style.height=(18+70*Math.abs(Math.sin(i*1.7)*Math.cos(i*.53+1)))+'%';wave.append(b)}
+  const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  let dragging=false, failed=false;
+  const draw=()=>{const d=a.duration||0,t=dragging?seek.value/1000*d:a.currentTime;
+    $('cur').textContent=fmt(t); if(d&&isFinite(d))$('dur').textContent=fmt(d);
+    if(!dragging)seek.value=d?t/d*1000:0; seek.setAttribute('aria-valuetext',fmt(t));
+    [...wave.children].forEach((b,i)=>b.classList.toggle('p',d&&i<t/d*N))};
+  const icon=()=>{const on=!a.paused;$('ico').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l14 8-14 8z');$('play').setAttribute('aria-label',on?'Pause':'Play')};
+  const start=()=>{if(failed){failed=false;$('aerr').hidden=true;a.load()} const p=a.play(); if(p)p.catch(e=>{if(e.name!=='AbortError')icon()})};
+  $('play').onclick=()=>a.paused?start():a.pause();
+  $('back5').onclick=()=>{a.currentTime=Math.max(0,a.currentTime-5)};
+  const slow=$('slow'); if(slow)slow.onclick=()=>{const on=a.playbackRate===1;a.playbackRate=on?.8:1;slow.setAttribute('aria-pressed',on);slow.classList.toggle('on',on)};
+  seek.addEventListener('input',()=>{dragging=true;draw()});
+  seek.addEventListener('change',()=>{if(a.duration)a.currentTime=seek.value/1000*a.duration;dragging=false;draw()});
+  ['play','pause','ended'].forEach(e=>a.addEventListener(e,icon));
+  ['timeupdate','loadedmetadata','durationchange','seeked'].forEach(e=>a.addEventListener(e,draw));
+  a.addEventListener('error',()=>{failed=true;$('aerr').hidden=false;icon()});
+  document.addEventListener('click',e=>{const s=e.target.closest('[data-seek]');if(s){a.currentTime=+s.dataset.seek;start()}});
+})();
+</script>

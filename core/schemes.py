@@ -7,6 +7,7 @@ Multi-level work marked before it existed keeps its four.
 """
 
 IELTS, MULTILEVEL, GENERAL = "ielts", "multilevel", "general"
+QUIZ = "quiz"  # listening and reading: marked right or wrong by the site, no criteria
 
 SCHEMES = {
     IELTS: {
@@ -111,7 +112,13 @@ KINDS = {
                   "Target level C1, 180-200 words")},
     6: {"label": "General English / Pre-IELTS writing (any topic)", "prefix": "W", "scheme": GENERAL, "words": 100,
         "brief": "General English writing task (follow the text type the question asks for)"},
+    7: {"label": "Listening (recording and questions, marked at once)", "prefix": "LI", "scheme": QUIZ, "words": 0,
+        "brief": "", "skill": "listening"},
+    8: {"label": "Reading (text and questions, marked at once)", "prefix": "RE", "scheme": QUIZ, "words": 0,
+        "brief": "", "skill": "reading"},
 }
+LISTENING, READING = 7, 8
+QUIZ_KINDS = (LISTENING, READING)
 KIND_CHOICES = [(k, v["label"]) for k, v in KINDS.items()]
 
 # What part of the answer the student writes. "words" replaces the usual minimum.
@@ -157,10 +164,10 @@ COURSE_CHOICES = [
     ("preielts", "Pre-IELTS"),
 ]
 COURSE_SCHEMES = {
-    "ielts": {IELTS},
-    "multilevel": {MULTILEVEL},
-    "general": {GENERAL},
-    "preielts": {GENERAL, IELTS},
+    "ielts": {IELTS, QUIZ},
+    "multilevel": {MULTILEVEL, QUIZ},
+    "general": {GENERAL, QUIZ},
+    "preielts": {GENERAL, IELTS, QUIZ},
 }
 COURSE_DEFAULT_KIND = {"ielts": 2, "multilevel": 4, "general": 6, "preielts": 6}
 
