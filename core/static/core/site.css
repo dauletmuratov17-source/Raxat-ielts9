@@ -579,3 +579,10 @@ label.pick{cursor:pointer}.pick input{position:absolute;opacity:0;width:1px;heig
 .part.soon{opacity:.65}
 
 .play.wait{animation:pw 1s ease-in-out infinite alternate}@keyframes pw{to{opacity:.45}}
+
+/* teacher's lesson page: upload button next to each listening exercise */
+.rec form{margin:0;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.rec .btn{position:relative;overflow:hidden;min-height:36px;padding:4px 14px;margin:0;font-size:14px}
+.rec input[type=file]{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}
+.rec .btn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.rec .btn.off{pointer-events:none;opacity:.6}

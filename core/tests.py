@@ -1180,8 +1180,8 @@ class LessonPartsTests(ListeningTests):
                  SimpleUploadedFile("Exercise 9.mp3", self.sound), SimpleUploadedFile("Exercise 12.mp3", b"not a sound")]
         r = self.client.post(url, {"recordings": "1", "files": files}, follow=True)
         self.assertContains(r, "Recordings added: Exercise 3, Exercise 1.")
-        self.assertContains(r, "Exercise 9.mp3: no listening task")
-        self.assertContains(r, "Exercise 12.mp3: This is not an MP3")
+        self.assertContains(r, "Exercise 9.mp3 was not added: there is no exercise 9 in this lesson")
+        self.assertContains(r, "Exercise 12.mp3 was not added. This is not an MP3")
         for t in tasks:
             t.refresh_from_db()
             self.assertTrue(t.audio)
@@ -1195,6 +1195,29 @@ class LessonPartsTests(ListeningTests):
         r = self.client.get(reverse("student_lesson", args=[1]))
         self.assertContains(r, "1/2 done")
         self.assertContains(r, "1/3")
+
+    def test_upload_button_next_to_an_exercise(self):
+        a, b = (Task.objects.create(task_type=7, lesson=1, number=n, title=t, section="Hard", quiz_text=QUIZ)
+                for n, t in ((2, "Hard: Exercise 40"), (3, "Hard: Exercise 41")))
+        for t in (a, b):
+            t.groups.add(self.group)
+        self.client.force_login(self.teacher)
+        url = reverse("teacher_lesson", args=[self.group.pk, 1])
+        self.assertContains(self.client.get(url), "Upload the recording for Hard: Exercise 40")
+
+        def send(pk, name, data=None):
+            return self.client.post(url, {"recordings": "1", "task": pk, "files": SimpleUploadedFile(
+                name, self.sound if data is None else data)}, follow=True)
+        r = send(a.pk, "track.mp3")  # any file name works here
+        self.assertContains(r, "Recordings added: Hard: Exercise 40.")
+        self.assertNotContains(r, "Please check")
+        self.assertContains(r, "Replace the recording for Hard: Exercise 40")
+        self.assertContains(send(b.pk, "Exercise 40.mp3"), "Please check: Exercise 40.mp3")
+        self.assertContains(send(b.pk, "Exercise 41.mp3", b"not a sound"), "was not added. This is not an MP3")
+        other = Task.objects.create(task_type=7, title="Other", quiz_text=QUIZ)
+        self.assertContains(send(other.pk, "x.mp3"), "no longer in the lesson")
+        other.refresh_from_db()
+        self.assertFalse(other.audio)
 
 
 class EmptySlotsCommandTests(TestCase):

@@ -905,27 +905,44 @@ def task_list(request):
     return render(request, "core/teacher/task_list.html", ctx)
 
 
-def add_recordings(request, tasks):
-    """Several recordings at once: "Exercise 3.mp3" goes to the listening task whose title ends in "Exercise 3"."""
-    def last_number(text):
-        found = re.findall(r"\d+", text)
-        return int(found[-1]) if found else None
+def last_number(text):
+    found = re.findall(r"\d+", text)
+    return int(found[-1]) if found else None
 
+
+def add_recordings(request, tasks):
+    """Save recordings sent from the lesson page.
+
+    With "task" in the form, one file goes to that task whatever its name is. Without it, several
+    files are matched by number: "Exercise 3.mp3" goes to the task whose title ends in "Exercise 3".
+    """
+    listening = [t for t in tasks if t.is_listening]
+    chosen = None
+    if "task" in request.POST:
+        chosen = next((t for t in listening if str(t.pk) == request.POST["task"]), None)
+        if chosen is None:
+            messages.error(request, "This exercise is no longer in the lesson. Open the page again.")
+            return
     done, problems = [], []
-    for f in request.FILES.getlist("files"):
+    for f in request.FILES.getlist("files")[:1 if chosen else None]:
         n = last_number(re.sub(r"\s*\(\d+\)$", "", f.name.rsplit(".", 1)[0]))  # "Exercise 3 (1)" is a second download
-        match = [t for t in tasks if t.is_listening and n is not None and last_number(t.title) == n]
-        if len(match) != 1:
-            problems.append(f"{f.name}: " + ("no listening task here has this number in its title" if not match
-                                             else "more than one task has this number, so add it on the task's Edit page"))
+        match = [t for t in listening if n is not None and last_number(t.title) == n]
+        if not chosen and len(match) != 1:
+            why = "more than one exercise has this number" if match else (
+                f"there is no exercise {n} in this lesson" if n is not None else "there is no exercise number in the file name")
+            problems.append(f"{f.name} was not added: {why}. Use the Upload button next to the right exercise.")
             continue
         try:
             check_recording(f)
         except ValidationError as exc:
-            problems.append(f"{f.name}: {exc.messages[0]}")
+            problems.append(f"{f.name} was not added. {exc.messages[0]}")
             continue
-        match[0].audio.save(f.name, f)
-        done.append(match[0].title)
+        task = chosen or match[0]
+        task.audio.save(f.name, f)
+        done.append(task.title)
+        if match and task not in match:
+            problems.append(f"Please check: {f.name} was added to “{task.title}”, but its name fits “{match[0].title}”. "
+                            "If that is a mistake, press Replace and choose the right file.")
     if done:
         messages.success(request, "Recordings added: " + ", ".join(done) + ".")
     for p in problems:
