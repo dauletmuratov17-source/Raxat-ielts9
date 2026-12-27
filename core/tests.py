@@ -1220,6 +1220,49 @@ class LessonPartsTests(ListeningTests):
         self.assertFalse(other.audio)
 
 
+class ScriptFirstTests(ListeningTests):
+    """Listen, read the script, then answer with the script closed."""
+
+    def test_steps(self):
+        Task.objects.filter(pk=self.task.pk).update(article="WHOLESCRIPT of the talk", question="THEINSTRUCTION")
+        self.client.force_login(self.ann)
+
+        def page():
+            r = self.client.get(self.url)
+            return r, tuple(x in r.content.decode() for x in ("WHOLESCRIPT", "The library closes at"))
+        r, seen = page()
+        self.assertEqual(seen, (False, False))
+        self.assertContains(r, 'id="player"')
+        self.assertNotContains(r, "THEINSTRUCTION")
+        self.assertEqual(r["Cache-Control"], "no-store")
+        self.send(q1="B")  # no answers before the questions are open
+        self.assertEqual(QuizAttempt.objects.count(), 0)
+        self.send(step="3")  # no jumping over the script
+        self.assertEqual(page()[1], (False, False))
+        self.send(step="2")
+        self.assertEqual(page()[1], (True, False))
+        self.send(step="2")  # a double tap changes nothing
+        self.assertEqual(page()[1], (True, False))
+        self.send(step="3")
+        self.assertEqual(page()[1], (False, True))
+        self.send(step="2")  # the script stays closed
+        self.assertEqual(page()[1], (False, True))
+        self.assertEqual(QuizAttempt.objects.count(), 0)
+        self.assertContains(self.send(q1="B", q2="B", q3="4 pm"), "SECRETSCRIPT")
+        self.assertEqual(QuizAttempt.objects.get().score, 3)
+        self.assertEqual(page()[1], (False, True))  # practice again: straight to the questions
+        self.client.force_login(self.teacher)
+        self.assertEqual(page()[1], (True, True))
+
+    def test_each_student_has_own_step(self):
+        Task.objects.filter(pk=self.task.pk).update(article="WHOLESCRIPT")
+        self.group.students.add(self.bob)
+        self.client.force_login(self.ann)
+        self.send(step="2")
+        self.client.force_login(self.bob)
+        self.assertNotContains(self.client.get(self.url), "WHOLESCRIPT")
+
+
 class EmptySlotsCommandTests(TestCase):
     def test_works_when_lessons_share_numbers(self):
         for lesson in (1, 2):

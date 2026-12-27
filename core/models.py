@@ -168,6 +168,11 @@ class Task(models.Model):
         return f"{self.short_label} {self.title}"
 
     @property
+    def script_first(self):
+        """A listening task's text is its script: students read it before the questions open."""
+        return self.is_listening and bool(self.article.strip())
+
+    @property
     def coming_soon(self):
         """An empty slot: students see it, but there is nothing to answer yet."""
         if self.is_quiz:
@@ -367,6 +372,20 @@ class Submission(models.Model):
     @property
     def is_overridden(self):
         return any(getattr(self, f"t_{k}") is not None for k in self.crit_keys)
+
+
+class ScriptStep(models.Model):
+    """How far a student is in a listening task that shows its script before the questions. Steps only go forward."""
+    LISTEN, READ, ANSWER = 1, 2, 3
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="script_steps")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="script_steps")
+    step = models.PositiveSmallIntegerField(default=LISTEN)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["task", "student"], name="one_script_step_per_student")]
+
+    def __str__(self):
+        return f"{self.student} – {self.task.short_label}: step {self.step}"
 
 
 class QuizAttempt(models.Model):

@@ -20,18 +20,29 @@
 {% if mine %}
 <div class="progline"><b>You've done this one.</b> First try: <a href="{% url 'quiz_result' mine.0.pk %}">{{ mine.0.overall_display }}</a>{% if mine|length > 1 %} · latest: {% with l=mine|last %}<a href="{% url 'quiz_result' l.pk %}">{{ l.overall_display }}</a>{% endwith %}{% endif %}. You can do it again for practice. Your first try is the one that counts for your progress.</div>
 {% endif %}
-{% if task.question.strip or task.is_listening %}<div class="task-q">{{ task.question.strip|default:"Listen and choose the best answer. In the exam you hear everything twice." }}</div>{% endif %}
-{% if task.image %}<img class="task-img" src="{{ task.image.url }}" alt="Picture for this task">{% endif %}
+{% if steps %}
+<ol class="steps" aria-label="Steps">{% for n, name in step_names %}<li class="{% if n == step %}on{% elif n < step %}done{% endif %}"{% if n == step %} aria-current="step"{% endif %}><b>{% if n < step %}✓{% else %}{{ n }}{% endif %}</b> {{ name }}</li>{% endfor %}</ol>
+{% endif %}
+{% if step == 1 %}<div class="task-q"><b>Listen twice and write notes.</b> You can't see the script or the questions yet. Write the main ideas, names, numbers and places.</div>
+{% elif step == 2 %}<div class="task-q"><b>Read the script, then listen again while you read.</b> Add to your notes. When you go on, the script closes and you can't open it again before you send your answers.</div>
+{% elif task.question.strip or task.is_listening %}{% if steps %}<p class="note">The script is closed now. Answer from your notes first. Then listen one last time, check your answers and send them.</p>{% endif %}<div class="task-q">{{ task.question.strip|default:"Listen and choose the best answer. In the exam you hear everything twice." }}</div>{% endif %}
+{% if task.image and step == 3 %}<img class="task-img" src="{{ task.image.url }}" alt="Picture for this task">{% endif %}
 {% if task.audio and task.is_listening %}{% include "core/_player.html" %}{% endif %}
-
-<div class="{% if task.article %}split{% endif %} quiz-split">
-{% if task.article %}<section class="passage"><h3>{% if task.is_listening %}Text{% else %}Read the text{% endif %}</h3><div class="essay">{{ task.article }}</div></section>{% endif %}
+{% if steps %}<label class="notes">Your notes<textarea id="notes" rows="{% if step == 3 %}5{% else %}7{% endif %}" data-key="notes-{{ task.pk }}-{{ user.pk }}" placeholder="Write short notes here, or on paper"></textarea></label>{% endif %}
+{% if user.is_teacher and task.script_first %}<details class="card" style="margin:14px 0"><summary>Script that students read before the questions</summary><div class="essay">{{ task.article }}</div></details>{% endif %}
+{% if step == 2 %}<section class="card script-page"><h3>Script</h3><div class="essay">{{ task.article }}</div></section>{% endif %}
+{% if step < 3 %}
+<form method="post" class="next-step"{% if step == 2 %} onsubmit="return confirm('Close the script and open the questions? You can\'t open the script again before you send your answers.')"{% endif %}>{% csrf_token %}
+  <input type="hidden" name="step" value="{% if step == 1 %}2{% else %}3{% endif %}"><button class="big">{% if step == 1 %}I've listened twice: show the script{% else %}Close the script and show the questions{% endif %}</button></form>
+{% else %}
+<div class="{% if task.article and not task.is_listening %}split{% endif %} quiz-split">
+{% if task.article and not task.is_listening %}<section class="passage"><h3>Read the text</h3><div class="essay">{{ task.article }}</div></section>{% endif %}
 <section>
 <form method="post" id="quiz-form" class="quiz" data-key="quiz-{{ task.pk }}-{{ user.pk }}">{% csrf_token %}
   {% if not user.is_teacher %}<div class="ans"><span><b id="qn">0</b> of {{ task.quiz|length }} answered</span><span class="prog"><i id="qbar" style="width:0"></i></span></div>{% endif %}
   {% for q in task.quiz %}
   <fieldset class="qcard"><legend><span class="qnum">{{ q.n }}</span>{% if q.text %}<span class="qtext">{{ q.text }}</span>{% else %}<span class="sr">Question {{ q.n }}</span>{% endif %}</legend>
-    {% if q.options %}<div class="opts">{% for o in q.options %}<label class="pick{% if user.is_teacher and o.key == q.answer %} is-answer{% endif %}"><input type="radio" name="q{{ q.n }}" value="{{ o.key }}"{% if user.is_teacher %} disabled{% endif %}><b>{{ o.key }}</b><span>{{ o.text }}</span></label>{% endfor %}</div>
+    {% if q.options %}<div class="opts{% if q.short %} short{% endif %}">{% for o in q.options %}<label class="pick{% if user.is_teacher and o.key == q.answer %} is-answer{% endif %}"><input type="radio" name="q{{ q.n }}" value="{{ o.key }}"{% if user.is_teacher %} disabled{% endif %}><b>{{ o.key }}</b><span>{{ o.text }}</span></label>{% endfor %}</div>
     {% elif user.is_teacher %}<p class="up">{{ q.answer }}</p>
     {% else %}<input type="text" name="q{{ q.n }}" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Answer {{ q.n }}">{% endif %}
     {% if user.is_teacher %}<div class="after">{% if q.script %}<p class="script">{{ q.script }}</p>{% endif %}{% if q.why %}<p class="small">{{ q.why }}</p>{% endif %}<span class="tag">{{ q.type }}</span></div>{% endif %}
@@ -42,8 +53,17 @@
 </section>
 </div>
 {% endif %}
+{% endif %}
 {% endblock %}
 {% block scripts %}
+{% if steps %}<script>
+// Notes stay on this device through all the steps
+(function(){const n=document.getElementById('notes');
+  try{n.value=localStorage.getItem(n.dataset.key)||''}catch(e){}
+  n.addEventListener('input',()=>{try{localStorage.setItem(n.dataset.key,n.value)}catch(e){}});
+  addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+})();
+</script>{% endif %}
 {% if not user.is_teacher %}<script>
 (function(){
   const f=document.getElementById('quiz-form'); if(!f) return;

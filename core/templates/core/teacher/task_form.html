@@ -22,7 +22,8 @@ Why: It is a request, so the reply says yes or no.
 2. The library closes at
 Type: Notes
 Answer: 4 pm / four o'clock</div>
-      <p>Students see the options, and any words after the number. They see the script, answer and explanation only after they send their answers. “Type” is used to show weak points. For a typed answer leave out A, B, C, and put a slash between answers you accept. “Time: 0:34” adds a “Listen again” button. To share options between questions (matching), write them above question 1.</p></details>
+      <p>Students see the options, and any words after the number. They see the script, answer and explanation only after they send their answers. “Type” is used to show weak points. For a typed answer leave out A, B, C, and put a slash between answers you accept. “Time: 0:34” adds a “Listen again” button. To share options between questions (matching), write them above question 1.</p>
+      <p>If you add a listening script in its own box, students go through three steps: listen and take notes, read the script, then answer. The script closes when the questions open, and they can't open it again before they send their answers. Leave that box empty to show the questions at once.</p></details>
   </div>
   <button>Save task</button>
 </form>
@@ -37,7 +38,7 @@ Answer: 4 pm / four o'clock</div>
     ["focus","word_min","target_language"].forEach(n=>{const b=box(n);if(b)b.hidden=quiz});
     quizBox.hidden=help.hidden=!quiz; box("audio").hidden=k!==7;
     ["question","image","article"].forEach(n=>{const h=box(n)?.querySelector(".helptext");if(h)h.hidden=quiz});
-    label("question",quiz?"Instructions (optional):":""); label("article",quiz?(k===8?"Text to read:":"Text to show with the questions (optional):"):"")};
+    label("question",quiz?"Instructions (optional):":""); label("article",quiz?(k===8?"Text to read:":"Script to read before the questions (optional):"):"")};
   type.addEventListener("change",upd); upd();
 })();
 </script>

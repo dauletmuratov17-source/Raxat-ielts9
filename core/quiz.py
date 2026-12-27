@@ -81,6 +81,7 @@ def _parse(text):
                 raise QuizError(f"Question {n}: the answer is “{q['answer']}”, but there is no such option.")
         elif not q["text"]:
             raise QuizError(f"Question {n} has no options A, B, C and no question to read.")
+        q["short"] = len(q["options"]) > 4 and all(len(o["text"]) <= 10 for o in q["options"])  # map letters: side by side
         q["type"] = q["type"] or NO_TYPE
         q["time"] = _seconds(q["time"], n) if q["time"] else None
     return questions

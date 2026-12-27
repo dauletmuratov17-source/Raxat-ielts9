@@ -8,7 +8,7 @@ from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from . import quiz
-from .models import QuizAttempt, Task, User
+from .models import QuizAttempt, ScriptStep, Task, User
 from .views import student_tasks, teacher_groups, teacher_required, teacher_tasks
 
 CHUNK = 64 * 1024
@@ -58,13 +58,28 @@ def task_audio(request, pk):
     return send_file(request, task.audio.path, task.audio.size, kind)
 
 
+def script_step(request, task, mine):
+    """Which step the student is on when the script comes before the questions. Moves on when they ask to."""
+    if request.user.is_teacher or mine or not task.script_first:
+        return ScriptStep.ANSWER
+    row = ScriptStep.objects.filter(task=task, student=request.user).first()
+    step = row.step if row else ScriptStep.LISTEN
+    if request.method == "POST" and request.POST.get("step") == str(step + 1) and step < ScriptStep.ANSWER:
+        step += 1
+        ScriptStep.objects.update_or_create(task=task, student=request.user, defaults={"step": step})
+    return step
+
+
 def take(request, task):
     """The homework page for a listening or reading task (called by task_detail)."""
     user = request.user
     mine = [] if user.is_teacher else list(task.attempts.filter(student=user).order_by("submitted_at"))
+    step = ScriptStep.LISTEN if task.coming_soon else script_step(request, task, mine)
     if request.method == "POST" and not user.is_teacher:
         if task.coming_soon:
             messages.info(request, "This homework hasn't been added yet, so nothing was sent.")
+            return redirect("task_detail", pk=task.pk)
+        if "step" in request.POST or step != ScriptStep.ANSWER:  # going to the next step, not sending answers
             return redirect("task_detail", pk=task.pk)
         answers = {str(q["n"]): request.POST.get(f"q{q['n']}", "").strip()[:200] for q in task.quiz}
         attempt = QuizAttempt.objects.create(task=task, student=user, is_rewrite=bool(mine),
@@ -76,9 +91,14 @@ def take(request, task):
         siblings = list(pool.filter(lesson=task.lesson).distinct().order_by("number"))
         if not user.is_teacher:
             done_ids = sent_ids(user, siblings)
-    return render(request, "core/student/quiz.html", {
+    resp = render(request, "core/student/quiz.html", {
         "task": task, "mine": mine, "siblings": siblings, "done_ids": done_ids,
+        "step": step, "step_names": [(1, "Listen"), (2, "Read the script"), (3, "Questions")],
+        "steps": task.script_first and not user.is_teacher and not mine and not task.coming_soon,
     })
+    if task.script_first:
+        resp["Cache-Control"] = "no-store"  # the Back button must not bring the script back
+    return resp
 
 
 def sent_ids(user, tasks):

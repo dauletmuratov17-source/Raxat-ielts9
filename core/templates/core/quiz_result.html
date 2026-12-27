@@ -21,11 +21,11 @@
     {% if q.time is not None and can_play %}<button type="button" class="ghost listen" data-seek="{{ q.time }}">Listen again</button>{% endif %}</p>
   {% if q.text %}<p class="qtext">{{ q.text }}</p>{% endif %}
   {% if q.script %}<p class="script">{{ q.script }}</p>{% endif %}
-  {% if q.options %}<ul class="opts done">{% for o in q.options %}<li class="pick{% if o.key == q.answer %} is-answer{% elif o.key == r.given %} is-wrong{% endif %}"><b>{{ o.key }}</b><span>{{ o.text }}{% if o.key == r.given %} <em>{% if user.is_teacher %}student's answer{% else %}your answer{% endif %}</em>{% endif %}</span></li>{% endfor %}</ul>
+  {% if q.options %}<ul class="opts done{% if q.short %} short{% endif %}">{% for o in q.options %}<li class="pick{% if o.key == q.answer %} is-answer{% elif o.key == r.given %} is-wrong{% endif %}"><b>{{ o.key }}</b><span>{{ o.text }}{% if o.key == r.given %} <em>{% if user.is_teacher %}student's answer{% else %}your answer{% endif %}</em>{% endif %}</span></li>{% endfor %}</ul>
   {% else %}<p>{% if not r.ok and r.given %}<s>{{ r.given }}</s> → {% endif %}<ins>{% if r.ok %}{{ r.given }}{% else %}{{ q.answer }}{% endif %}</ins></p>{% endif %}
   {% if q.why %}<p class="small why">{{ q.why }}</p>{% endif %}
 </div>
 {% endwith %}{% endfor %}
-{% if task.article %}<details><summary><h3 style="margin:0">{% if task.is_listening %}Text{% else %}The text{% endif %}</h3></summary><div class="essay">{{ task.article }}</div></details>{% endif %}
+{% if task.article %}<details><summary><h3 style="margin:0">{% if task.is_listening %}Full script{% else %}The text{% endif %}</h3></summary><div class="essay">{{ task.article }}</div></details>{% endif %}
 {% if others %}<h3 style="margin-top:22px">Other tries</h3>{% for o in others %}<p style="margin:4px 0"><a href="{{ o.get_absolute_url }}">{% if o.is_rewrite %}Practice try{% else %}First try{% endif %}, {{ o.submitted_at|date:"j M, H:i" }}</a> · {{ o.overall_display }}</p>{% endfor %}{% endif %}
 {% endblock %}

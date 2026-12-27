@@ -586,3 +586,12 @@ label.pick{cursor:pointer}.pick input{position:absolute;opacity:0;width:1px;heig
 .rec input[type=file]{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}
 .rec .btn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 .rec .btn.off{pointer-events:none;opacity:.6}
+
+/* listening with the script first: listen, read, answer */
+.steps{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;padding:0}
+.steps li{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border:1px solid var(--glass-line);border-radius:999px;color:var(--mute);font-size:14px}
+.steps b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.07);font-size:13px}
+.steps .on{color:var(--ink);border-color:var(--lime)}.steps .on b{background:var(--lime);color:#0b0d08}.steps .done b{color:var(--lime)}
+.notes{display:block;margin:16px 0}.notes textarea{display:block;width:100%;margin-top:6px}
+.next-step{margin:18px 0}
+.opts.short{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}.opts.short .pick{margin:0}
